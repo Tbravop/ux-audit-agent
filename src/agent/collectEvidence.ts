@@ -1,0 +1,276 @@
+import path from 'node:path';
+import { inspectLiveSite } from '../analyzers/live/browserInspector.js';
+import { scanSourceDirectory } from '../analyzers/static/fileScanner.js';
+import { analyzeStaticFile } from '../analyzers/static/htmlAnalyzer.js';
+import {
+  discoverSpaRoutes,
+  type SpaDiscoveryResult,
+} from '../analyzers/static/spaRouteExtractor.js';
+import { buildNavigationAnalysis } from '../ia/navigationGraph.js';
+import { analyzeTaxonomyAndCardSorting } from '../ia/taxonomyExtractor.js';
+import { exportAuditArtifacts } from '../reporters/cardSortExporter.js';
+import { sortFindingsBySeverity } from '../reporters/markdownReporter.js';
+import {
+  getSkillsByIds,
+  loadAllSkills,
+  mapFindingToTopicId,
+  resolveTopicSelectionInput,
+} from '../skills/skillRegistry.js';
+import type {
+  AuditDepth,
+  CardSortItem,
+  LiveViewCapture,
+  StaticFileAnalysis,
+  TaxonomyLabel,
+  UxAuditReport,
+  UxFinding,
+} from '../types/audit.js';
+import { buildFixPlan } from './fixPlanner.js';
+import { enrichFindingMetadata } from './scoringEngine.js';
+import {
+  buildHeuristicChecklist,
+  computeUxScores,
+  runUxReasoningAgent,
+} from './uxReasoningAgent.js';
+
+export interface CollectOptions {
+  src?: string;
+  url?: string;
+  routes?: string;
+  topics?: string;
+  depth?: string;
+  out: string;
+  maxFiles: string;
+  maxPages: string;
+  live: boolean;
+  ai: boolean;
+  model?: string;
+}
+
+export async function runCollectCommand(opts: CollectOptions): Promise<void> {
+  if (!opts.src && !opts.url) {
+    console.error(
+      JSON.stringify({
+        ok: false,
+        error: 'Debes indicar al menos --src <dir> y/o --url <url>',
+      })
+    );
+    process.exit(1);
+  }
+
+  const allSkills = await loadAllSkills();
+  const defaultTopicIds = allSkills.map((s) => s.id);
+  const selectedTopicIds = opts.topics
+    ? resolveTopicSelectionInput(opts.topics, allSkills, defaultTopicIds)
+    : defaultTopicIds;
+  const selectedSkills = await getSkillsByIds(selectedTopicIds);
+  const depth: AuditDepth = opts.depth === 'overview' ? 'overview' : 'deep';
+  const topicDepths: Record<string, AuditDepth> = {};
+  for (const id of selectedTopicIds) {
+    topicDepths[id] = depth;
+  }
+
+  const outDir = path.resolve(opts.out || './ux-report');
+  const maxFiles = Math.max(1, Number(opts.maxFiles) || 100);
+  const maxPages = Math.max(1, Number(opts.maxPages) || 8);
+
+  const staticFiles: StaticFileAnalysis[] = [];
+  let liveCaptures: LiveViewCapture[] = [];
+  let spaDiscovery: SpaDiscoveryResult | undefined;
+  const allFindings: UxFinding[] = [];
+  const allLabels: TaxonomyLabel[] = [];
+  const allCards: CardSortItem[] = [];
+
+  if (opts.src) {
+    spaDiscovery = await discoverSpaRoutes(opts.src);
+    const scanned = await scanSourceDirectory(opts.src, maxFiles, spaDiscovery.componentToRoute);
+    for (const file of scanned) {
+      const analysis = analyzeStaticFile(file);
+      staticFiles.push(analysis);
+      allFindings.push(...analysis.findings);
+      allLabels.push(...analysis.labels);
+      allCards.push(...analysis.cards);
+    }
+  }
+
+  const manualRoutes = opts.routes
+    ? opts.routes.split(',').map((r) => r.trim()).filter(Boolean)
+    : [];
+  const seedRoutes = Array.from(
+    new Set([...manualRoutes, ...(spaDiscovery?.concreteSeedRoutes || [])])
+  );
+
+  if (opts.url && opts.live) {
+    try {
+      const liveRes = await inspectLiveSite(opts.url, outDir, maxPages, seedRoutes);
+      liveCaptures = liveRes.captures;
+      allFindings.push(...liveRes.findings);
+      allLabels.push(...liveRes.labels);
+      allCards.push(...liveRes.cards);
+    } catch (err) {
+      allFindings.push(
+        enrichFindingMetadata({
+          id: 'LIVE-CONNECT-ERROR',
+          severity: 'high',
+          nielsenSeverity: 3,
+          category: 'error_state',
+          topicId: 'esqueleto-e-interaccion',
+          title: `No se pudo inspeccionar en vivo ${opts.url}`,
+          description: err instanceof Error ? err.message : String(err),
+          userImpact: 'No fue posible validar estados en vivo, contraste ni árbol de accesibilidad.',
+          source: 'live',
+          location: { url: opts.url },
+          recommendation: 'Verificar que la aplicación esté corriendo y accesible en la URL indicada.',
+        })
+      );
+    }
+  }
+
+  const { navigation, findings: navFindings } = buildNavigationAnalysis(
+    staticFiles,
+    liveCaptures,
+    spaDiscovery
+  );
+  const { taxonomy, cardSorting, findings: taxFindings } = analyzeTaxonomyAndCardSorting(
+    allLabels,
+    allCards
+  );
+
+  const selectedSet = new Set(selectedTopicIds);
+  const scopedDeterministic = [...allFindings, ...navFindings, ...taxFindings]
+    .map(enrichFindingMetadata)
+    .filter((f) => {
+      const tId = f.topicId || mapFindingToTopicId(f.category, f.id);
+      if (selectedSet.has(tId)) return true;
+      if (selectedSet.has('usabilidad-y-evaluacion-heuristica') && (f.heuristicId || f.severity === 'critical')) {
+        return true;
+      }
+      return false;
+    });
+
+  const stateCoverage = staticFiles
+    .filter((sf) => sf.fileType !== 'css' && sf.isView !== false)
+    .map((sf) => sf.stateCoverage);
+
+  const aiResult = await runUxReasoningAgent({
+    selectedSkills,
+    topicDepths,
+    staticFiles,
+    liveCaptures,
+    findings: scopedDeterministic,
+    stateCoverage,
+    navigation,
+    taxonomy,
+    cardSorting,
+    enableAi: opts.ai,
+    model: opts.model,
+  });
+
+  const combinedFindings = [...scopedDeterministic, ...aiResult.additionalFindings].map(
+    enrichFindingMetadata
+  );
+
+  if (aiResult.proposedNavigationMermaid) {
+    navigation.proposedMermaid = aiResult.proposedNavigationMermaid;
+  }
+  if (aiResult.refinedCardSorting?.proposedCategories) {
+    cardSorting.proposedCategories = aiResult.refinedCardSorting.proposedCategories;
+  }
+  if (aiResult.refinedCardSorting?.movements) {
+    cardSorting.movements = aiResult.refinedCardSorting.movements;
+  }
+  if (aiResult.refinedCardSorting?.methodologyNote) {
+    cardSorting.methodologyNote = aiResult.refinedCardSorting.methodologyNote;
+  }
+
+  const viewsCount = Math.max(
+    1,
+    liveCaptures.length || stateCoverage.length || navigation.nodes.length
+  );
+
+  const scores = computeUxScores({
+    selectedSkills,
+    topicDepths,
+    defaultDepth: depth,
+    findings: combinedFindings,
+    stateCoverage,
+    navigation,
+    taxonomy,
+    viewsCount,
+    hasTechnicalEvidence: true,
+    aiTopicEvaluations: aiResult.topicEvaluations,
+  });
+
+  const heuristicChecklist = buildHeuristicChecklist({
+    findings: combinedFindings,
+    stateCoverage,
+    navigation,
+    taxonomy,
+    liveCaptures,
+    selectedTopics: selectedTopicIds,
+  });
+
+  const report: UxAuditReport = {
+    metadata: {
+      generatedAt: new Date().toISOString(),
+      toolVersion: '2.0.0',
+      sourceDir: opts.src ? path.resolve(opts.src) : undefined,
+      targetUrl: opts.url,
+      aiEnabled: aiResult.usedAi,
+      aiModel: aiResult.model,
+      filesScanned: staticFiles.length,
+      liveViewsScanned: liveCaptures.length,
+      activeSkills: selectedTopicIds,
+      defaultDepth: depth,
+    },
+    executiveSummary: aiResult.executiveSummary,
+    scores,
+    jtbd: aiResult.jtbd,
+    heuristicChecklist,
+    findings: combinedFindings,
+    stateCoverage,
+    navigation,
+    taxonomy,
+    cardSorting,
+    liveCaptures,
+    quickWins: aiResult.quickWins,
+    structuralImprovements: aiResult.structuralImprovements,
+  };
+
+  const fixPlan = await buildFixPlan({
+    sourceDir: opts.src,
+    staticFiles,
+    findings: combinedFindings,
+    aiPatches: aiResult.aiPatches,
+  });
+
+  const artifacts = await exportAuditArtifacts(report, fixPlan, outDir);
+
+  const summary = {
+    ok: true,
+    scores: report.scores,
+    filesScanned: staticFiles.length,
+    liveViewsScanned: liveCaptures.length,
+    findingsCount: combinedFindings.length,
+    topFindings: sortFindingsBySeverity(combinedFindings)
+      .slice(0, depth === 'overview' ? 12 : 30)
+      .map((f) => ({
+        id: f.id,
+        severity: f.severity,
+        nielsenSeverity: f.nielsenSeverity,
+        topicId: f.topicId,
+        heuristicId: f.heuristicId,
+        title: f.title,
+        location: f.location,
+        frameworkReference: f.frameworkReference,
+        evidence: f.evidence,
+        recommendation: f.recommendation,
+      })),
+    quickWins: report.quickWins,
+    structuralImprovements: report.structuralImprovements,
+    patchesCount: fixPlan.patches.length,
+    artifacts,
+  };
+
+  process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
+}

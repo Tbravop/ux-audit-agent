@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkout - DemoShop</title>
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="./index.html">Inicio</a>
+      <a href="./productos.html">Productos</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Finalizar Compra</h1>
+    <form id="checkout-form">
+      <input type="text" name="fullname" placeholder="Nombre completo" required />
+      <input type="email" name="email" placeholder="Correo electrónico" required />
+      <input type="text" name="address" placeholder="Dirección de envío" />
+      <button type="submit">Enviar</button>
+    </form>
+  </main>
+
+  <script>
+    document.getElementById('checkout-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await fetch('./api/products.json');
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo - DemoShop</title>
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="./index.html">Inicio</a>
+      <a href="./productos.html">Productos</a>
+      <a href="./checkout.html">Bolsa</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Catálogo de Productos</h1>
+    <h3>Lista disponible</h3>
+    <ul id="product-list"></ul>
+    <button type="button" id="delete-all">Eliminar todo</button>
+    <a href="./checkout.html">Ir al Checkout</a>
+  </main>
+
+  <script>
+    async function loadProducts() {
+      const response = await fetch('./api/products.json');
+      const items = await response.json();
+      const list = document.getElementById('product-list');
+      list.innerHTML = items.map((p) => `<li>${p.name} - $${p.price}</li>`).join('');
+    }
+    loadProducts();
+  </script>
+</body>
+</html>
