@@ -273,6 +273,43 @@ export const ChartAuditSummarySchema = z.object({
 });
 export type ChartAuditSummary = z.infer<typeof ChartAuditSummarySchema>;
 
+export const LiveFlowStepSchema = z.object({
+  action: z.enum([
+    'keyboard_tab',
+    'click_control',
+    'modal_escape',
+    'form_validation',
+    'spa_navigation',
+    'filter_select',
+    'filter_search',
+    'filter_toggle',
+    'filter_popover',
+  ]),
+  target: z.string(),
+  outcome: z.enum(['pass', 'warn', 'fail']),
+  detail: z.string(),
+  screenshotPath: z.string().optional(),
+});
+export type LiveFlowStep = z.infer<typeof LiveFlowStepSchema>;
+
+export const LiveFlowSummarySchema = z.object({
+  controlsTested: z.number().default(0),
+  deadControlsCount: z.number().default(0),
+  deadControlSamples: z.array(z.string()).default([]),
+  filtersTestedCount: z.number().default(0),
+  brokenFiltersCount: z.number().default(0),
+  brokenFilterSamples: z.array(z.string()).default([]),
+  searchWithoutEmptyStateCount: z.number().default(0),
+  keyboardTabStopsCount: z.number().default(0),
+  invisibleFocusStopsCount: z.number().default(0),
+  modalsOpenedCount: z.number().default(0),
+  modalsWithoutEscapeCount: z.number().default(0),
+  formsTestedCount: z.number().default(0),
+  formsWithoutValidationCount: z.number().default(0),
+  steps: z.array(LiveFlowStepSchema).default([]),
+});
+export type LiveFlowSummary = z.infer<typeof LiveFlowSummarySchema>;
+
 export const LiveViewCaptureSchema = z.object({
   url: z.string(),
   routePath: z.string(),
@@ -318,6 +355,7 @@ export const LiveViewCaptureSchema = z.object({
   blockingMobileModalsCount: z.number().default(0),
   accessibilityTreeSummary: AccessibilityTreeSummarySchema.optional(),
   chartAudit: ChartAuditSummarySchema.optional(),
+  liveFlowSummary: LiveFlowSummarySchema.optional(),
   navLinks: z.array(NavLinkItemSchema),
   headings: z.array(z.object({ level: z.number(), text: z.string() })),
   hasBreadcrumb: z.boolean(),

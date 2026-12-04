@@ -1,4 +1,5 @@
 import path from 'node:path';
+import chalk from 'chalk';
 import { inspectLiveSite } from '../analyzers/live/browserInspector.js';
 import { scanSourceDirectory } from '../analyzers/static/fileScanner.js';
 import { analyzeStaticFile } from '../analyzers/static/htmlAnalyzer.js';
@@ -45,19 +46,39 @@ export interface CollectOptions {
   live: boolean;
   ai: boolean;
   model?: string;
+  headed?: boolean;
+  slowMo?: string;
+  session?: string;
+  exploreFlows?: boolean;
 }
 
-export async function runCollectCommand(opts: CollectOptions): Promise<void> {
-  if (!opts.src && !opts.url) {
-    console.error(
-      JSON.stringify({
-        ok: false,
-        error: 'Debes indicar al menos --src <dir> y/o --url <url>',
-      })
-    );
-    process.exit(1);
-  }
+export interface ExploreCliOptions {
+  url: string;
+  src?: string;
+  routes?: string;
+  topics?: string;
+  depth?: string;
+  out: string;
+  maxFiles: string;
+  maxPages: string;
+  ai: boolean;
+  model?: string;
+  headless?: boolean;
+  slowMo?: string;
+  session?: string;
+}
 
+interface PipelineExecutionResult {
+  report: UxAuditReport;
+  artifacts: Awaited<ReturnType<typeof exportAuditArtifacts>>;
+  patchesCount: number;
+  sessionUsed?: string;
+}
+
+async function executeEvidencePipeline(
+  opts: CollectOptions,
+  onProgress?: (msg: string) => void
+): Promise<PipelineExecutionResult> {
   const allSkills = await loadAllSkills();
   const defaultTopicIds = allSkills.map((s) => s.id);
   const selectedTopicIds = opts.topics
@@ -73,15 +94,18 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
   const outDir = path.resolve(opts.out || './ux-report');
   const maxFiles = Math.max(1, Number(opts.maxFiles) || 100);
   const maxPages = Math.max(1, Number(opts.maxPages) || 8);
+  const slowMo = opts.slowMo ? Math.max(0, Number(opts.slowMo) || 0) : undefined;
 
   const staticFiles: StaticFileAnalysis[] = [];
   let liveCaptures: LiveViewCapture[] = [];
   let spaDiscovery: SpaDiscoveryResult | undefined;
+  let sessionUsed: string | undefined;
   const allFindings: UxFinding[] = [];
   const allLabels: TaxonomyLabel[] = [];
   const allCards: CardSortItem[] = [];
 
   if (opts.src) {
+    onProgress?.(`Escaneando código fuente y rutas SPA en ${opts.src}...`);
     spaDiscovery = await discoverSpaRoutes(opts.src);
     const scanned = await scanSourceDirectory(opts.src, maxFiles, spaDiscovery.componentToRoute);
     for (const file of scanned) {
@@ -91,6 +115,9 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
       allLabels.push(...analysis.labels);
       allCards.push(...analysis.cards);
     }
+    onProgress?.(
+      `Código escaneado: ${scanned.length} archivo(s)${spaDiscovery.concreteSeedRoutes.length > 0 ? ` · ${spaDiscovery.concreteSeedRoutes.length} ruta(s) SPA` : ''}.`
+    );
   }
 
   const manualRoutes = opts.routes
@@ -102,8 +129,15 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
 
   if (opts.url && opts.live) {
     try {
-      const liveRes = await inspectLiveSite(opts.url, outDir, maxPages, seedRoutes);
+      const liveRes = await inspectLiveSite(opts.url, outDir, maxPages, seedRoutes, {
+        headed: Boolean(opts.headed),
+        slowMo,
+        storageStatePath: opts.session,
+        exploreFlows: opts.exploreFlows ?? Boolean(opts.headed),
+        onProgress,
+      });
       liveCaptures = liveRes.captures;
+      sessionUsed = liveRes.sessionUsed;
       allFindings.push(...liveRes.findings);
       allLabels.push(...liveRes.labels);
       allCards.push(...liveRes.cards);
@@ -213,7 +247,7 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
   const report: UxAuditReport = {
     metadata: {
       generatedAt: new Date().toISOString(),
-      toolVersion: '2.0.0',
+      toolVersion: '2.1.0',
       sourceDir: opts.src ? path.resolve(opts.src) : undefined,
       targetUrl: opts.url,
       aiEnabled: aiResult.usedAi,
@@ -246,13 +280,45 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
 
   const artifacts = await exportAuditArtifacts(report, fixPlan, outDir);
 
+  return {
+    report,
+    artifacts,
+    patchesCount: fixPlan.patches.length,
+    sessionUsed,
+  };
+}
+
+export async function runCollectCommand(opts: CollectOptions): Promise<void> {
+  if (!opts.src && !opts.url) {
+    console.error(
+      JSON.stringify({
+        ok: false,
+        error: 'Debes indicar al menos --src <dir> y/o --url <url>',
+      })
+    );
+    process.exit(1);
+  }
+
+  const depth: AuditDepth = opts.depth === 'overview' ? 'overview' : 'deep';
+  const { report, artifacts, patchesCount, sessionUsed } = await executeEvidencePipeline(
+    opts,
+    opts.headed ? (msg) => process.stderr.write(`[LIVE] ${msg}\n`) : undefined
+  );
+
   const summary = {
     ok: true,
     scores: report.scores,
-    filesScanned: staticFiles.length,
-    liveViewsScanned: liveCaptures.length,
-    findingsCount: combinedFindings.length,
-    topFindings: sortFindingsBySeverity(combinedFindings)
+    filesScanned: report.metadata.filesScanned,
+    liveViewsScanned: report.metadata.liveViewsScanned,
+    sessionUsed,
+    liveFlows: report.liveCaptures
+      .filter((c) => c.liveFlowSummary)
+      .map((c) => ({
+        routePath: c.routePath,
+        ...c.liveFlowSummary,
+      })),
+    findingsCount: report.findings.length,
+    topFindings: sortFindingsBySeverity(report.findings)
       .slice(0, depth === 'overview' ? 12 : 30)
       .map((f) => ({
         id: f.id,
@@ -268,9 +334,78 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
       })),
     quickWins: report.quickWins,
     structuralImprovements: report.structuralImprovements,
-    patchesCount: fixPlan.patches.length,
+    patchesCount,
     artifacts,
   };
 
   process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
+}
+
+export async function runExploreCommand(opts: ExploreCliOptions): Promise<void> {
+  const headed = !opts.headless;
+  console.log('\n' + chalk.bold.cyan('=== UX AUDIT — EXPLORACIÓN EN TIEMPO REAL ==='));
+  console.log(
+    chalk.gray(
+      `  URL: ${opts.url} · Modo: ${headed ? 'Navegador visible (tiempo real)' : 'Headless'} · Flujos interactivos: ON\n`
+    )
+  );
+
+  const { report, artifacts, sessionUsed } = await executeEvidencePipeline(
+    {
+      url: opts.url,
+      src: opts.src,
+      routes: opts.routes,
+      topics: opts.topics,
+      depth: opts.depth || 'deep',
+      out: opts.out,
+      maxFiles: opts.maxFiles,
+      maxPages: opts.maxPages,
+      live: true,
+      ai: opts.ai,
+      model: opts.model,
+      headed,
+      slowMo: opts.slowMo,
+      session: opts.session,
+      exploreFlows: true,
+    },
+    (msg) => {
+      console.log(chalk.cyan('  ▸ ') + chalk.white(msg));
+    }
+  );
+
+  console.log('\n' + chalk.bold.cyan('=== RESULTADO DE EXPLORACIÓN EN VIVO ==='));
+  console.log(
+    `  Nota Global UX: ${chalk.bold(`${report.scores.overall.toFixed(1)} / 10`)} (${report.scores.band}) · Vistas exploradas: ${report.liveCaptures.length}`
+  );
+  if (sessionUsed) {
+    console.log(chalk.gray(`  Sesión autenticada: ${sessionUsed}`));
+  }
+
+  for (const cap of report.liveCaptures) {
+    const flow = cap.liveFlowSummary;
+    if (!flow) continue;
+    console.log(
+      chalk.bold(`\n  Vista ${cap.routePath}: `) +
+        chalk.gray(
+          `${flow.controlsTested} botones probados (${flow.deadControlsCount} sin respuesta) · ` +
+            `${flow.filtersTestedCount} filtros probados (${flow.brokenFiltersCount} sin efecto) · ` +
+            `${flow.keyboardTabStopsCount} paradas Tab (${flow.invisibleFocusStopsCount} sin foco visible) · ` +
+            `${flow.modalsOpenedCount} diálogos · ${flow.formsTestedCount} formularios`
+        )
+    );
+    for (const step of flow.steps.slice(0, 14)) {
+      const icon =
+        step.outcome === 'pass'
+          ? chalk.green('✓')
+          : step.outcome === 'warn'
+          ? chalk.yellow('⚠')
+          : chalk.red('✗');
+      console.log(`    ${icon} [${step.action}] ${step.target}: ${step.detail}`);
+    }
+  }
+
+  console.log('\n' + chalk.bold('Entregables generados:'));
+  console.log(`  • Markdown:  ${artifacts.markdownPath}`);
+  console.log(`  • Dashboard: ${artifacts.htmlPath}`);
+  console.log(`  • JSON:      ${artifacts.jsonPath}\n`);
 }

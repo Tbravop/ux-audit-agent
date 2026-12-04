@@ -68,12 +68,21 @@ GEMINI_MODEL=gemini-2.5-flash
 ```bash
 # 1. Sesión conversacional UX (auto-detecta el proyecto actual)
 ux-audit
-ux-audit --src ./mi-app --url http://localhost:5173
+ux-audit --src ./mi-app --url http://localhost:5173 --headed
 
-# 2. Recolección técnica en JSON (usada por el Plugin Global de Antigravity)
+# 2. Guardar sesión autenticada en navegador visible (para apps con login/SSO)
+ux-audit auth --url http://localhost:5173/Login
+
+# 3. Exploración interactiva en tiempo real (navegador visible + Tab/clics/Escape/formularios + nota /10)
+ux-audit explore --url http://localhost:5174 --src ./mi-app --routes /Shipping,/Proyectos
+# Modo oculto (CI/scripts):
+ux-audit explore --url http://localhost:5174 --headless --no-ai
+
+# 4. Recolección técnica en JSON (usada por el Plugin Global de Antigravity)
 ux-audit collect --src . --topics accesibilidad-digital,esqueleto-e-interaccion --depth overview --no-ai
+ux-audit collect --src . --url http://localhost:5173 --headed --explore-flows --no-ai
 
-# 3. Revisar diffs y aplicar parches desde un ux-fix-plan.json
+# 5. Revisar diffs y aplicar parches desde un ux-fix-plan.json
 ux-audit apply --plan ./ux-report/ux-fix-plan.json
 ux-audit apply --plan ./ux-report/ux-fix-plan.json --dry-run
 ```

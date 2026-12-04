@@ -329,6 +329,38 @@ export function renderHtmlReport(report: UxAuditReport, outputDir: string): stri
     }
 
     ${
+      report.liveCaptures.some((c) => c.liveFlowSummary)
+        ? `<section>
+            <h2>Exploración Interactiva en Tiempo Real (Evidencia Click-Through)</h2>
+            <table>
+              <thead>
+                <tr><th>Ruta</th><th>Botones Probados</th><th>Sin Respuesta</th><th>Filtros Probados</th><th>Filtros sin Efecto</th><th>Paradas Tab</th><th>Sin Foco Visible</th><th>Modales (sin Esc)</th><th>Formularios (sin Valid.)</th></tr>
+              </thead>
+              <tbody>
+                ${report.liveCaptures
+                  .filter((c) => c.liveFlowSummary)
+                  .map((c) => {
+                    const f = c.liveFlowSummary!;
+                    return `<tr>
+                      <td><code>${esc(c.routePath)}</code></td>
+                      <td>${f.controlsTested}</td>
+                      <td>${f.deadControlsCount}</td>
+                      <td>${f.filtersTestedCount}</td>
+                      <td>${f.brokenFiltersCount}</td>
+                      <td>${f.keyboardTabStopsCount}</td>
+                      <td>${f.invisibleFocusStopsCount}</td>
+                      <td>${f.modalsOpenedCount} (${f.modalsWithoutEscapeCount})</td>
+                      <td>${f.formsTestedCount} (${f.formsWithoutValidationCount})</td>
+                    </tr>`;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          </section>`
+        : ''
+    }
+
+    ${
       checklistHtml
         ? `<section><h2>Matriz Heurística de Auditoría (Nielsen 0–4)</h2>${checklistHtml}</section>`
         : ''

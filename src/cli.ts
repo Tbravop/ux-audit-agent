@@ -3,11 +3,17 @@ import chalk from 'chalk';
 import { Command } from 'commander';
 import dotenv from 'dotenv';
 import { runInteractiveApply } from './actions/interactiveApply.js';
-import { runCollectCommand, type CollectOptions } from './agent/collectEvidence.js';
+import {
+  runCollectCommand,
+  runExploreCommand,
+  type CollectOptions,
+  type ExploreCliOptions,
+} from './agent/collectEvidence.js';
 import {
   runConversationalSession,
   type ConversationalCliOptions,
 } from './agent/conversationalSession.js';
+import { runInteractiveAuthSession } from './analyzers/live/sessionAuth.js';
 
 dotenv.config();
 
@@ -16,9 +22,9 @@ const program = new Command();
 program
   .name('ux-audit')
   .description(
-    'Agente CLI conversacional y 100 % portable de auditoría UX/UI con 10 skills embebidas, Brief adaptativo, profundidad configurable y calificación 0–10'
+    'Agente CLI conversacional y 100 % portable de auditoría UX/UI con 10 skills embebidas, exploración en tiempo real, Brief adaptativo y calificación 0–10'
   )
-  .version('2.0.0');
+  .version('2.1.0');
 
 program
   .command('chat', { isDefault: true })
@@ -29,11 +35,44 @@ program
   .option('-o, --out <dir>', 'Directorio de salida para reportes', './ux-report')
   .option('--max-files <n>', 'Máximo de archivos fuente a analizar', '100')
   .option('--max-pages <n>', 'Máximo de vistas a rastrear en vivo', '8')
+  .option('--headed', 'Abrir navegador visible en tiempo real durante la inspección', false)
+  .option('--slow-mo <ms>', 'Retardo en milisegundos entre acciones en modo visible (ej. 200)')
+  .option('--session <file>', 'Archivo de sesión autenticada (storageState.json) creado con ux-audit auth')
+  .option('--explore-flows', 'Activar pruebas interactivas en vivo (Tab, controles muertos, Escape, formularios)')
   .option('--no-live', 'Omitir inspección en vivo con Playwright')
   .option('--no-ai', 'Ejecutar solo análisis determinista y skills locales sin llamar a Gemini')
   .option('-m, --model <name>', 'Modelo Gemini a utilizar (ej. gemini-2.5-flash)')
   .action(async (opts: ConversationalCliOptions) => {
     await runConversationalSession(opts);
+  });
+
+program
+  .command('auth')
+  .description('Abre un navegador visible para iniciar sesión manualmente y guarda el estado autenticado para futuras exploraciones')
+  .requiredOption('-u, --url <url>', 'URL de inicio de sesión o entrada de la aplicación')
+  .option('--session <file>', 'Ruta personalizada para guardar el archivo storageState.json')
+  .action(async (opts: { url: string; session?: string }) => {
+    await runInteractiveAuthSession({ url: opts.url, sessionPath: opts.session });
+  });
+
+program
+  .command('explore')
+  .description('Explora una aplicación en tiempo real con navegador visible, flujos interactivos (Tab, clics, Escape, formularios) y calificación UX 0–10')
+  .requiredOption('-u, --url <url>', 'URL de la aplicación en vivo a explorar')
+  .option('-s, --src <dir>', 'Directorio de código fuente opcional para cruzar rutas SPA y análisis estático')
+  .option('-r, --routes <paths>', 'Rutas SPA adicionales separadas por coma (ej. /Dashboard,/Tickets)')
+  .option('-t, --topics <list>', 'Temas/skills separados por coma o preset (A-E)')
+  .option('-d, --depth <level>', 'Profundidad: overview | deep', 'deep')
+  .option('-o, --out <dir>', 'Directorio de salida para los reportes', './ux-report')
+  .option('--max-files <n>', 'Máximo de archivos fuente a analizar', '100')
+  .option('--max-pages <n>', 'Máximo de vistas a explorar en vivo', '8')
+  .option('--slow-mo <ms>', 'Retardo en ms entre acciones en modo visible (por defecto 180ms)')
+  .option('--session <file>', 'Archivo de sesión autenticada (storageState.json); si se omite, intenta cargar la sesión guardada para ese dominio')
+  .option('--headless', 'Ejecutar la exploración interactiva sin abrir ventana visible', false)
+  .option('--no-ai', 'Ejecutar solo análisis determinista sin llamar a Gemini')
+  .option('-m, --model <name>', 'Modelo Gemini opcional')
+  .action(async (opts: ExploreCliOptions) => {
+    await runExploreCommand(opts);
   });
 
 program
@@ -47,7 +86,7 @@ program
 
 program
   .command('collect')
-  .description('Recolecta evidencia técnica (código + Playwright + Árbol A11y + puntaje 0–10) en JSON para el Plugin Global de Antigravity u otros agentes')
+  .description('Recolecta evidencia técnica (código + Playwright + Árbol A11y + flujos en vivo + puntaje 0–10) en JSON para el Plugin Global de Antigravity u otros agentes')
   .option('-s, --src <dir>', 'Directorio de código fuente a analizar (ej. .)')
   .option('-u, --url <url>', 'URL en vivo para inspección con Playwright')
   .option('-r, --routes <paths>', 'Rutas SPA adicionales separadas por coma')
@@ -56,6 +95,10 @@ program
   .option('-o, --out <dir>', 'Directorio de salida para los reportes', './ux-report')
   .option('--max-files <n>', 'Máximo de archivos fuente a analizar', '100')
   .option('--max-pages <n>', 'Máximo de vistas a rastrear en vivo', '8')
+  .option('--headed', 'Abrir navegador visible en tiempo real durante la recolección', false)
+  .option('--slow-mo <ms>', 'Retardo en ms entre acciones en modo visible')
+  .option('--session <file>', 'Archivo de sesión autenticada (storageState.json)')
+  .option('--explore-flows', 'Activar pruebas interactivas en vivo (Tab, controles muertos, Escape, formularios)')
   .option('--no-live', 'Omitir inspección en vivo con Playwright')
   .option('--no-ai', 'Ejecutar solo analizadores deterministas sin llamar a Gemini')
   .option('-m, --model <name>', 'Modelo Gemini opcional')

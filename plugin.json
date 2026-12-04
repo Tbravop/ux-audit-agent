@@ -1,7 +1,7 @@
 {
   "name": "ux-audit-agent",
   "displayName": "UX Audit Agent",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Auditor UX/UI conversacional y 100 % portable con 10 skills especializadas, Brief UX adaptativo, profundidad configurable, calificación 0–10 y aplicación directa de mejoras en cualquier proyecto.",
   "repository": {
     "type": "git",

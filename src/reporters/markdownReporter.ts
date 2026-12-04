@@ -169,6 +169,34 @@ export function renderMarkdownReport(report: UxAuditReport, outputDir: string): 
       );
     }
     lines.push('');
+
+    const flowCaps = report.liveCaptures.filter((c) => c.liveFlowSummary);
+    if (flowCaps.length > 0) {
+      lines.push('### Exploración Interactiva en Tiempo Real (Evidencia Click-Through)');
+      lines.push('');
+      lines.push(
+        '| Ruta | Botones Probados | Sin Respuesta | Filtros Probados | Filtros sin Efecto | Paradas Tab | Sin Foco Visible | Modales (sin Esc) | Formularios (sin Valid.) |'
+      );
+      lines.push('| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |');
+      for (const cap of flowCaps) {
+        const f = cap.liveFlowSummary!;
+        lines.push(
+          `| \`${cap.routePath}\` | ${f.controlsTested} | ${f.deadControlsCount} | ${f.filtersTestedCount} | ${f.brokenFiltersCount} | ${f.keyboardTabStopsCount} | ${f.invisibleFocusStopsCount} | ${f.modalsOpenedCount} (${f.modalsWithoutEscapeCount}) | ${f.formsTestedCount} (${f.formsWithoutValidationCount}) |`
+        );
+      }
+      lines.push('');
+      for (const cap of flowCaps) {
+        const f = cap.liveFlowSummary!;
+        if (f.steps.length === 0) continue;
+        lines.push(`#### Bitácora interactiva en \`${cap.routePath}\``);
+        for (const step of f.steps) {
+          const icon = step.outcome === 'pass' ? '✅' : step.outcome === 'warn' ? '⚠️' : '❌';
+          lines.push(`- ${icon} **[\`${step.action}\`]** ${step.target} — ${step.detail}`);
+        }
+        lines.push('');
+      }
+    }
+    lines.push('');
   }
 
   // Section 2: UI State Coverage Matrix

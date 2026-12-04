@@ -34,13 +34,15 @@ Acuerda la profundidad:
 - **Panorámico (`overview`):** nota `/10` por tema + top 3 riesgos prioritarios (ideal para decidir luego en qué profundizar).
 - **Profundo (`deep`):** análisis exhaustivo, checklist completo y propuesta de cambios concretos.
 
-### Paso 3 — Recolección de Evidencia Técnica Real (CLI Global `ux-audit`)
-Ejecuta el motor determinista global directamente sobre el proyecto actual (`process.cwd()`) para obtener evidencia objetiva de código, Playwright (si hay URL en vivo), Árbol de Accesibilidad, estados y calificación `/10`:
+### Paso 3 — Recolección de Evidencia Técnica Real (CLI Global `ux-audit` + Exploración en Vivo)
+Ejecuta el motor determinista global directamente sobre el proyecto actual (`process.cwd()`) para obtener evidencia objetiva de código, Playwright (si hay URL en vivo), Árbol de Accesibilidad, estados, botones/filtros y calificación `/10`:
 
 ```bash
 ux-audit collect --src . --topics <lista-de-ids> --depth <overview|deep> --no-ai --out ./ux-report
 ```
-- Si existe una URL local corriendo (ej. `http://localhost:3000` o `http://localhost:5173`), incluye `--url <URL>`; si no hay servidor en vivo, añade `--no-live`.
+- Si existe una URL local corriendo (ej. `http://localhost:3000`, `http://localhost:5173` o `http://localhost:5174`), incluye `--url <URL> --explore-flows` (y `--session <archivo>` si la app requiere autenticación previa con `ux-audit auth`); si no hay servidor en vivo, añade `--no-live`.
+- **Exploración visual en tiempo real al lado del chat (cuando haya URL en vivo y el entorno tenga navegador integrado):** abre la URL en el panel del navegador al lado del chat para que el usuario vea en vivo cómo recorres las vistas principales y pruebas **botones, filtros (`<select>`, buscadores con escenario de 0 resultados, checkboxes, pills, popovers), navegación por teclado y validación de formularios** (omitiendo acciones destructivas o envíos reales al backend).
+- Si la app requiere login, 2FA o presenta CAPTCHA, pausa para que el usuario complete ese paso directamente en el navegador visible y luego continúa en la misma sesión.
 - Si `ux-audit` no está instalado globalmente aún, indica al usuario que puede instalarlo 1 vez con `npm install -g github:Tbravop/ux-audit-agent` y mientras tanto audita manualmente el código del workspace aplicando rigurosamente las skills seleccionadas y las referencias en `references/` de este plugin.
 
 ### Paso 4 — Veredicto Puntuado (`0.0 – 10.0`) y Priorización

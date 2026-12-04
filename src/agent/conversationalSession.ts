@@ -61,6 +61,10 @@ export interface ConversationalCliOptions {
   live?: boolean;
   ai?: boolean;
   model?: string;
+  headed?: boolean;
+  slowMo?: string;
+  session?: string;
+  exploreFlows?: boolean;
 }
 
 interface TechnicalEvidenceCache {
@@ -579,16 +583,24 @@ export async function runConversationalSession(
 
       if (targetUrl && liveEnabled) {
         const spinner = ora(
-          `Inspeccionando en vivo con Playwright (Desktop, Mobile, Árbol A11y, Gráficos y Estados) en ${targetUrl}...`
+          `Inspeccionando en vivo con Playwright (${opts.headed ? 'modo visible en tiempo real' : 'Desktop, Mobile, Árbol A11y, Gráficos y Estados'}) en ${targetUrl}...`
         ).start();
         try {
-          const liveRes = await inspectLiveSite(targetUrl, outDir, maxPages, seedRoutes);
+          const liveRes = await inspectLiveSite(targetUrl, outDir, maxPages, seedRoutes, {
+            headed: Boolean(opts.headed),
+            slowMo: opts.slowMo ? Math.max(0, Number(opts.slowMo) || 0) : undefined,
+            storageStatePath: opts.session,
+            exploreFlows: opts.exploreFlows ?? Boolean(opts.headed),
+            onProgress: (msg) => {
+              spinner.text = msg;
+            },
+          });
           techCache.liveCaptures = liveRes.captures;
           allFindings.push(...liveRes.findings);
           allLabels.push(...liveRes.labels);
           allCards.push(...liveRes.cards);
           spinner.succeed(
-            `Inspección en vivo lista: ${liveRes.captures.length} vista(s) con árbol A11y y simulación de estados.`
+            `Inspección en vivo lista: ${liveRes.captures.length} vista(s) con árbol A11y${opts.exploreFlows || opts.headed ? ', exploración de flujos' : ''} y simulación de estados.`
           );
         } catch (err) {
           spinner.fail(

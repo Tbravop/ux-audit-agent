@@ -1,6 +1,6 @@
 {
   "name": "ux-audit-agent",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Agente CLI conversacional y 100 % portable de auditoría UX/UI con 10 skills embebidas, Brief adaptativo, profundidad configurable y calificación 0–10",
   "type": "module",
   "bin": {

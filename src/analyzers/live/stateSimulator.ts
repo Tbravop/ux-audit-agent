@@ -22,7 +22,8 @@ export async function simulateLoadingAndErrorStates(
   browser: Browser,
   url: string,
   screenshotsDir: string,
-  slug: string
+  slug: string,
+  storageStatePath?: string
 ): Promise<StateSimulationResult> {
   let apiRequestsDetected = false;
   let loadingIndicatorDetected = false;
@@ -30,8 +31,13 @@ export async function simulateLoadingAndErrorStates(
   let loadingScreenshot: string | undefined;
   let errorScreenshot: string | undefined;
 
+  const ctxOptions = {
+    viewport: { width: 1440, height: 900 },
+    ...(storageStatePath ? { storageState: storageStatePath } : {}),
+  };
+
   // 1. Simulate slow API response to check for visible Loading State
-  const loadingCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const loadingCtx = await browser.newContext(ctxOptions);
   const loadingPage = await loadingCtx.newPage();
 
   try {
@@ -90,7 +96,7 @@ export async function simulateLoadingAndErrorStates(
 
   // 2. Simulate HTTP 500 API failure to check for visible Error State
   if (apiRequestsDetected) {
-    const errorCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const errorCtx = await browser.newContext(ctxOptions);
     const errorPage = await errorCtx.newPage();
 
     try {

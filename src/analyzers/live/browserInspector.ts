@@ -6,19 +6,31 @@ import type {
   AccessibilityTreeSummary,
   CardSortItem,
   ChartAuditSummary,
+  LiveFlowSummary,
   LiveViewCapture,
   NavLinkItem,
   TaxonomyLabel,
   UxFinding,
 } from '../../types/audit.js';
 import { normalizeHrefTarget, normalizePathLike } from '../static/fileScanner.js';
+import { exploreLiveFlows } from './liveFlowExplorer.js';
+import { resolveExistingSessionPath } from './sessionAuth.js';
 import { simulateLoadingAndErrorStates } from './stateSimulator.js';
+
+export interface LiveInspectionOptions {
+  headed?: boolean;
+  slowMo?: number;
+  storageStatePath?: string;
+  exploreFlows?: boolean;
+  onProgress?: (message: string) => void;
+}
 
 export interface LiveInspectionResult {
   captures: LiveViewCapture[];
   labels: TaxonomyLabel[];
   cards: CardSortItem[];
   findings: UxFinding[];
+  sessionUsed?: string;
 }
 
 function slugifyRoute(routePath: string): string {
@@ -29,10 +41,29 @@ export async function inspectLiveSite(
   entryUrl: string,
   outputDir: string,
   maxPages = 8,
-  seedRoutes: string[] = []
+  seedRoutes: string[] = [],
+  options: LiveInspectionOptions = {}
 ): Promise<LiveInspectionResult> {
   const screenshotsDir = path.join(outputDir, 'screenshots');
   await fs.mkdir(screenshotsDir, { recursive: true });
+
+  const headed = Boolean(options.headed);
+  const slowMo =
+    typeof options.slowMo === 'number' && options.slowMo > 0
+      ? options.slowMo
+      : headed
+      ? 180
+      : 0;
+  const exploreFlowsEnabled = options.exploreFlows ?? headed;
+  const emit = (msg: string) => options.onProgress?.(msg);
+
+  const resolvedSession = await resolveExistingSessionPath(
+    entryUrl,
+    options.storageStatePath
+  );
+  if (resolvedSession) {
+    emit(`Sesión autenticada cargada: ${resolvedSession}`);
+  }
 
   const baseUrl = new URL(entryUrl);
   const visited = new Set<string>();
@@ -57,7 +88,13 @@ export async function inspectLiveSite(
   const cards: CardSortItem[] = [];
   const findings: UxFinding[] = [];
 
-  const browser = await chromium.launch({ headless: true });
+  emit(
+    `Iniciando Chromium en modo ${headed ? 'VISIBLE (tiempo real)' : 'headless'}${slowMo > 0 ? ` · slowMo ${slowMo}ms` : ''}${exploreFlowsEnabled ? ' · exploración interactiva activa' : ''}...`
+  );
+  const browser = await chromium.launch({
+    headless: !headed,
+    ...(slowMo > 0 ? { slowMo } : {}),
+  });
 
   try {
     while (queue.length > 0 && visited.size < maxPages) {
@@ -67,12 +104,16 @@ export async function inspectLiveSite(
 
       if (visited.has(routePath)) continue;
       visited.add(routePath);
+      emit(`Navegando a ${routePath} (${currentUrl}) [${visited.size}/${maxPages}]...`);
 
       const slug = slugifyRoute(routePath);
       const consoleErrors: string[] = [];
 
       // Desktop inspection
-      const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const desktopCtx = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        ...(resolvedSession ? { storageState: resolvedSession } : {}),
+      });
       const page = await desktopCtx.newPage();
 
       page.on('console', (msg) => {
@@ -427,9 +468,11 @@ export async function inspectLiveSite(
         const chartAudit: ChartAuditSummary = domData.chartAudit;
 
         // Mobile viewport capture & touch target check
+        emit(`[${routePath}] Inspeccionando viewport móvil (390×844) y áreas táctiles...`);
         const mobileCtx = await browser.newContext({
           viewport: { width: 390, height: 844 },
           isMobile: true,
+          ...(resolvedSession ? { storageState: resolvedSession } : {}),
         });
         const mobilePage = await mobileCtx.newPage();
         let mobileShot: string | undefined;
@@ -523,44 +566,74 @@ export async function inspectLiveSite(
           await mobileCtx.close();
         }
 
-        // Interactive SPA route discovery: probe nav/sidebar/tab buttons that change pathname via History API
+        // Interactive real-time flow exploration (keyboard Tab, dead controls, modal Escape, empty form validation)
+        let liveFlowSummary: LiveFlowSummary | undefined;
         const discoveredSpaButtons: Array<{ label: string; route: string }> = [];
-        try {
-          const navBtnLocator = page.locator(
-            'nav button:visible, aside button:visible, header button:visible, [role="tab"]:visible'
-          );
-          const btnCount = Math.min(await navBtnLocator.count(), 8);
-          const DESTRUCTIVE_OR_AUTH_BTN =
-            /(cerrar sesi[oó]n|logout|sign out|salir|eliminar|borrar|delete|cancelar|reset|restablecer|exportar|descargar)/i;
 
-          for (let i = 0; i < btnCount; i++) {
-            const btn = navBtnLocator.nth(i);
-            const label = ((await btn.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
-            if (!label || label.length > 40 || DESTRUCTIVE_OR_AUTH_BTN.test(label)) continue;
-
-            const beforePath = normalizePathLike(new URL(page.url()).pathname);
-            await btn.click({ timeout: 1500 }).catch(() => {});
-            await page.waitForTimeout(250);
-            const afterUrl = new URL(page.url());
-            const afterPath = normalizePathLike(afterUrl.pathname);
-
-            if (afterUrl.origin === baseUrl.origin && afterPath !== beforePath) {
-              discoveredSpaButtons.push({ label, route: afterPath });
-              if (!visited.has(afterPath) && !queue.includes(afterUrl.toString())) {
-                queue.push(afterUrl.toString());
-              }
-              // Return to currentUrl so remaining buttons can be probed accurately
-              await page.goto(currentUrl, { waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => {});
-              await page.waitForTimeout(200);
+        if (exploreFlowsEnabled) {
+          const flowRes = await exploreLiveFlows(page, {
+            currentUrl,
+            routePath,
+            slug,
+            headed,
+            onProgress: emit,
+          });
+          liveFlowSummary = flowRes.summary;
+          findings.push(...flowRes.findings);
+          for (const d of flowRes.discoveredRoutes) {
+            discoveredSpaButtons.push({ label: d.label, route: d.route });
+            if (!visited.has(d.route) && !queue.includes(d.fullUrl)) {
+              queue.push(d.fullUrl);
             }
           }
-        } catch {
-          // Ignore transient SPA probe errors
+        } else {
+          // Lightweight SPA route discovery: probe nav/sidebar/tab buttons that change pathname via History API
+          try {
+            const navBtnLocator = page.locator(
+              'nav button:visible, aside button:visible, header button:visible, [role="tab"]:visible'
+            );
+            const btnCount = Math.min(await navBtnLocator.count(), 8);
+            const DESTRUCTIVE_OR_AUTH_BTN =
+              /(cerrar sesi[oó]n|logout|sign out|salir|eliminar|borrar|delete|cancelar|reset|restablecer|exportar|descargar)/i;
+
+            for (let i = 0; i < btnCount; i++) {
+              const btn = navBtnLocator.nth(i);
+              const label = ((await btn.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
+              if (!label || label.length > 40 || DESTRUCTIVE_OR_AUTH_BTN.test(label)) continue;
+
+              const beforePath = normalizePathLike(new URL(page.url()).pathname);
+              await btn.click({ timeout: 1500 }).catch(() => {});
+              await page.waitForTimeout(250);
+              const afterUrl = new URL(page.url());
+              const afterPath = normalizePathLike(afterUrl.pathname);
+
+              if (afterUrl.origin === baseUrl.origin && afterPath !== beforePath) {
+                discoveredSpaButtons.push({ label, route: afterPath });
+                if (!visited.has(afterPath) && !queue.includes(afterUrl.toString())) {
+                  queue.push(afterUrl.toString());
+                }
+                // Return to currentUrl so remaining buttons can be probed accurately
+                await page.goto(currentUrl, { waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => {});
+                await page.waitForTimeout(200);
+              }
+            }
+          } catch {
+            // Ignore transient SPA probe errors
+          }
         }
 
         // Simulate loading & error states if data traffic was observed
+        if (sawDataRequests) {
+          emit(`[${routePath}] Simulando latencia (1.8s) y fallo HTTP 500...`);
+        }
         const sim = sawDataRequests
-          ? await simulateLoadingAndErrorStates(browser, currentUrl, screenshotsDir, slug)
+          ? await simulateLoadingAndErrorStates(
+              browser,
+              currentUrl,
+              screenshotsDir,
+              slug,
+              resolvedSession
+            )
           : {
               apiRequestsDetected: false,
               loadingIndicatorDetected: true,
@@ -661,6 +734,7 @@ export async function inspectLiveSite(
           blockingMobileModalsCount,
           accessibilityTreeSummary,
           chartAudit,
+          liveFlowSummary,
           navLinks,
           headings: domData.headings,
           hasBreadcrumb: domData.hasBreadcrumb,
@@ -986,5 +1060,6 @@ export async function inspectLiveSite(
     labels,
     cards,
     findings: findings.map(enrichFindingMetadata),
+    sessionUsed: resolvedSession,
   };
 }
