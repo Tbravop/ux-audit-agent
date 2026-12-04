@@ -15,6 +15,7 @@ relatedCategories:
 knowledgeRefs:
   - docs/ux-knowledge/enterprise-patterns-visual-antipatterns.md
   - docs/ux-knowledge/ia-cardsorting-and-flows.md
+  - docs/ux-knowledge/design-decision-trees.md
 ---
 # SKILL: Esqueleto e Interacción (Skeleton Plane)
 

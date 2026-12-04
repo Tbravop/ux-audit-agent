@@ -15,6 +15,7 @@ import type {
 } from '../../types/audit.js';
 import type { ProjectComponentOverrides } from '../components/componentContracts.js';
 import { auditLiveComponents } from '../components/componentLiveAuditor.js';
+import { collectLiveLayoutTelemetry } from '../decisions/liveLayoutTelemetry.js';
 import { normalizeHrefTarget, normalizePathLike } from '../static/fileScanner.js';
 import { exploreLiveFlows } from './liveFlowExplorer.js';
 import { resolveExistingSessionPath } from './sessionAuth.js';
@@ -571,6 +572,9 @@ export async function inspectLiveSite(
           await mobileCtx.close();
         }
 
+        // Live geometric layout telemetry (collected before interactive probes mutate DOM)
+        const designTelemetry = await collectLiveLayoutTelemetry(page, routePath, currentUrl);
+
         // Component-level WAI-ARIA APG & Visual Hierarchy audit
         const compLiveRes = await auditLiveComponents(page, {
           currentUrl,
@@ -753,6 +757,7 @@ export async function inspectLiveSite(
           chartAudit,
           liveFlowSummary,
           componentCounts: compLiveRes.componentCounts,
+          designTelemetry,
           navLinks,
           headings: domData.headings,
           hasBreadcrumb: domData.hasBreadcrumb,

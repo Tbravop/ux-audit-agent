@@ -12,6 +12,7 @@ relatedCategories:
 knowledgeRefs:
   - docs/ux-knowledge/data-visualization-analytics-and-strategy.md
   - docs/ux-knowledge/accessibility-semantic-web-and-metrics.md
+  - docs/ux-knowledge/design-decision-trees.md
 ---
 # SKILL: Visualización de Datos, Dashboards y Analítica UX
 

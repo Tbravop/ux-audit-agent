@@ -24,7 +24,7 @@ program
   .description(
     'Agente CLI conversacional y 100 % portable de auditoría UX/UI con 10 skills embebidas, motor de mejores prácticas por componente, exploración en tiempo real y calificación 0–10'
   )
-  .version('2.2.0');
+  .version('2.3.0');
 
 program
   .command('chat', { isDefault: true })

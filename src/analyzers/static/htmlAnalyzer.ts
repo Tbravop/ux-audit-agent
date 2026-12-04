@@ -9,6 +9,7 @@ import type {
 } from '../../types/audit.js';
 import type { ProjectComponentOverrides } from '../components/componentContracts.js';
 import { analyzeStaticComponents } from '../components/componentStaticAnalyzer.js';
+import { extractStaticDesignTelemetry } from '../decisions/designTelemetry.js';
 import { normalizeHrefTarget, type ScannedFile } from './fileScanner.js';
 import { extractSpaRoutesFromContent } from './spaRouteExtractor.js';
 import { analyzeStaticStates } from './stateAnalyzer.js';
@@ -1065,6 +1066,7 @@ export function analyzeStaticFile(
 
   const componentAnalysis = analyzeStaticComponents($, file, overrides);
   findings.push(...componentAnalysis.findings);
+  const designTelemetry = extractStaticDesignTelemetry($, file, primaryNavCount);
 
   return {
     filePath: file.filePath,
@@ -1081,6 +1083,7 @@ export function analyzeStaticFile(
     primaryNavCount,
     stateCoverage: coverage,
     componentCounts: componentAnalysis.componentCounts,
+    designTelemetry,
     findings: findings.map(enrichFindingMetadata),
     snippetPreview: file.content.slice(0, 1500),
   };

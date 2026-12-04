@@ -29,12 +29,24 @@ export interface ComponentBestPracticeContract {
   apgReference: string;
 }
 
+export interface DesignDecisionOverrides {
+  maxTopBarFilters?: number;
+  maxTopBarHeightPx?: number;
+  formChunkThreshold?: number;
+  formWizardThreshold?: number;
+  formCriticalSplitThreshold?: number;
+  maxModalFormFields?: number;
+  maxPrimaryKpis?: number;
+  maxTopNavItems?: number;
+}
+
 export interface ProjectComponentOverrides {
   maxPrimaryButtonsPerSection?: number;
   maxSelectOptionsBeforeSearch?: number;
   minSelectOptionsBeforeRadio?: number;
   maxTabsCount?: number;
   customNotes?: Partial<Record<ComponentTypeId, string>>;
+  designDecisions?: DesignDecisionOverrides;
 }
 
 export const ALL_COMPONENT_TYPE_IDS: ComponentTypeId[] = [

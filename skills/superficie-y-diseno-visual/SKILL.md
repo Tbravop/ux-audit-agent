@@ -11,6 +11,7 @@ relatedCategories:
 knowledgeRefs:
   - docs/ux-knowledge/enterprise-patterns-visual-antipatterns.md
   - docs/ux-knowledge/style-guides-responsive-and-usability-testing.md
+  - docs/ux-knowledge/design-decision-trees.md
 ---
 # SKILL: Superficie, Diseño Visual y Responsive (Surface Plane)
 

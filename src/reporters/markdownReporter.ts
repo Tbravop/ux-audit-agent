@@ -103,10 +103,39 @@ export function renderMarkdownReport(report: UxAuditReport, outputDir: string): 
     lines.push('');
   }
 
-  lines.push('## 1. Resumen Ejecutivo y Calificación UX (0.0 – 10.0)');
+  lines.push('## 1. Resumen Ejecutivo, Observaciones Clave y Calificación UX (0.0 – 10.0)');
   lines.push('');
   lines.push(report.executiveSummary);
   lines.push('');
+
+  if (report.designDecisions && report.designDecisions.length > 0) {
+    lines.push('### Observaciones de Juicio de Diseño (Layout y Flujo)');
+    lines.push('');
+    for (const d of report.designDecisions) {
+      const icon = d.status === 'critical_adjust' ? '🔴' : '🟡';
+      lines.push(
+        `- ${icon} **${d.skillName} (\`${d.viewId}\` · arquetipo \`${d.archetype}\`):** ${d.recommendedPattern}.`
+      );
+      lines.push(
+        `  - *Detectado:* ${d.currentPattern} (${d.measuredSignals.join(' · ')})`
+      );
+      lines.push(`  - *Tradeoff:* ${d.tradeoffSummary}`);
+    }
+    lines.push('');
+  }
+
+  if (report.projectDesignSystem) {
+    const ds = report.projectDesignSystem;
+    lines.push('### Observación de Design System e Inventario de Componentes');
+    lines.push('');
+    lines.push(`> ${ds.consistencyObservation}`);
+    lines.push('');
+    lines.push(
+      `- **Detalle completo (lista de componentes encontrados y patrones sin componentizar):** ver archivo independiente [\`component-inventory-report.md\`](./component-inventory-report.md)`
+    );
+    lines.push('');
+  }
+
   lines.push('| Tema Evaluado | Profundidad | Nota | Nivel | Hallazgos | Fundamento |');
   lines.push('| :--- | :---: | :---: | :--- | :---: | :--- |');
   lines.push(
@@ -132,18 +161,6 @@ export function renderMarkdownReport(report: UxAuditReport, outputDir: string): 
         `- **${item.user}:** Cuando ${item.situation}, quiere ${item.motivation}, para poder ${item.outcome}.`
       );
     }
-    lines.push('');
-  }
-
-  if (report.projectDesignSystem) {
-    const ds = report.projectDesignSystem;
-    lines.push('### Inventario de Componentes y Design System');
-    lines.push('');
-    lines.push(`> ${ds.consistencyObservation}`);
-    lines.push('');
-    lines.push(
-      `- **Detalle completo (lista de componentes encontrados y patrones sin componentizar):** ver archivo independiente [\`component-inventory-report.md\`](./component-inventory-report.md)`
-    );
     lines.push('');
   }
 

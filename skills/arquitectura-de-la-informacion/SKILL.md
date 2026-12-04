@@ -11,6 +11,7 @@ relatedCategories:
   - card_sorting
 knowledgeRefs:
   - docs/ux-knowledge/ia-cardsorting-and-flows.md
+  - docs/ux-knowledge/design-decision-trees.md
 ---
 # SKILL: Arquitectura de la Información (Structure Plane)
 

@@ -307,6 +307,37 @@ export function renderHtmlReport(report: UxAuditReport, outputDir: string): stri
         <span>Modo: ${report.metadata.aiEnabled ? `Conversacional + Gemini (${esc(report.metadata.aiModel || '')})` : 'Conversacional Determinista (Skills + Playwright)'}</span>
       </div>
       <div class="summary">${esc(report.executiveSummary)}</div>
+      ${
+        report.designDecisions && report.designDecisions.length > 0
+          ? `<div class="summary">
+              <strong>Observaciones de Juicio de Diseño (Layout y Flujo):</strong>
+              <ul>
+                ${report.designDecisions
+                  .map(
+                    (d) => `<li>
+                      <strong>${esc(d.skillName)}</strong> (<code>${esc(d.viewId)}</code> · ${esc(d.archetype)}):
+                      <strong>${esc(d.recommendedPattern)}</strong>.<br/>
+                      <span class="muted">Detectado: ${esc(d.currentPattern)} (${esc(d.measuredSignals.join(' · '))}) — ${esc(d.tradeoffSummary)}</span>
+                    </li>`
+                  )
+                  .join('')}
+              </ul>
+            </div>`
+          : ''
+      }
+      ${
+        report.projectDesignSystem
+          ? `<div class="summary">
+              <strong>Observación de Design System e Inventario de Componentes:</strong>
+              <p>${esc(report.projectDesignSystem.consistencyObservation)}</p>
+              <p class="muted">
+                Componentes reutilizables: <strong>${report.projectDesignSystem.reusableComponentsFound.length}</strong> ·
+                Patrones sin componentizar: <strong>${report.projectDesignSystem.nonComponentizedPatterns.length}</strong> ·
+                Detalle en lista: <a href="./component-inventory-report.md" style="color:#a5b4fc;"><code>component-inventory-report.md</code></a>
+              </p>
+            </div>`
+          : ''
+      }
       ${briefHtml}
       ${jtbdHtml}
       <div class="scores-grid">
@@ -356,22 +387,6 @@ export function renderHtmlReport(report: UxAuditReport, outputDir: string): stri
                   .join('')}
               </tbody>
             </table>
-          </section>`
-        : ''
-    }
-
-    ${
-      report.projectDesignSystem
-        ? `<section>
-            <h2>Inventario de Componentes y Design System</h2>
-            <div class="summary">
-              <p>${esc(report.projectDesignSystem.consistencyObservation)}</p>
-              <p class="muted">
-                Componentes reutilizables encontrados: <strong>${report.projectDesignSystem.reusableComponentsFound.length}</strong> ·
-                Patrones presentes en vistas sin componentizar: <strong>${report.projectDesignSystem.nonComponentizedPatterns.length}</strong> ·
-                Detalle completo en formato lista: <a href="./component-inventory-report.md" style="color:#a5b4fc;"><code>component-inventory-report.md</code></a>
-              </p>
-            </div>
           </section>`
         : ''
     }

@@ -1,0 +1,142 @@
+import type {
+  DesignDecisionVerdict,
+  LiveViewCapture,
+  StaticFileAnalysis,
+  UxFinding,
+  ViewDesignTelemetry,
+} from '../../types/audit.js';
+import type { ProjectComponentOverrides } from '../components/componentContracts.js';
+import { mergeDesignTelemetry } from './designTelemetry.js';
+import { controlProportionSkill } from './skills/controlProportionSkill.js';
+import { dashboardDensitySkill } from './skills/dashboardDensitySkill.js';
+import { filterPlacementSkill } from './skills/filterPlacementSkill.js';
+import { modalVsDrawerSkill } from './skills/modalVsDrawerSkill.js';
+import { navigationLayoutSkill } from './skills/navigationLayoutSkill.js';
+import { peerAlignmentSkill } from './skills/peerAlignmentSkill.js';
+import { progressiveFormSkill } from './skills/progressiveFormSkill.js';
+import { truncationGuardSkill } from './skills/truncationGuardSkill.js';
+import { slugifyViewId, type DeterministicDecisionSkill } from './skills/types.js';
+import {
+  evaluateCrossViewVariantConsistency,
+  variantConsistencySkill,
+} from './skills/variantConsistencySkill.js';
+import { wizardProgressSkill } from './skills/wizardProgressSkill.js';
+
+export const DETERMINISTIC_DECISION_SKILLS: DeterministicDecisionSkill[] = [
+  filterPlacementSkill,
+  wizardProgressSkill,
+  progressiveFormSkill,
+  modalVsDrawerSkill,
+  dashboardDensitySkill,
+  navigationLayoutSkill,
+  controlProportionSkill,
+  peerAlignmentSkill,
+  truncationGuardSkill,
+  variantConsistencySkill,
+];
+
+export interface DesignDecisionEvaluationResult {
+  telemetryByView: ViewDesignTelemetry[];
+  verdicts: DesignDecisionVerdict[];
+  findings: UxFinding[];
+}
+
+function normalizeViewKey(viewId: string): string {
+  const cleaned = viewId.trim().toLowerCase().replace(/\/+$/, '');
+  return cleaned || '/';
+}
+
+export function evaluateDesignDecisions(params: {
+  staticFiles: StaticFileAnalysis[];
+  liveCaptures: LiveViewCapture[];
+  overrides?: ProjectComponentOverrides;
+}): DesignDecisionEvaluationResult {
+  const { staticFiles, liveCaptures, overrides } = params;
+  const decisionOverrides = overrides?.designDecisions || {};
+
+  // Index static telemetry by normalized viewId (only real views, not helper components/CSS)
+  const staticByKey = new Map<string, ViewDesignTelemetry>();
+  for (const sf of staticFiles) {
+    if (sf.fileType === 'css' || sf.isView === false || !sf.designTelemetry) continue;
+    const key = normalizeViewKey(sf.viewId);
+    const existing = staticByKey.get(key);
+    staticByKey.set(key, existing ? mergeDesignTelemetry(existing, sf.designTelemetry)! : sf.designTelemetry);
+  }
+
+  // Merge live telemetry with matching static telemetry
+  const mergedByKey = new Map<string, ViewDesignTelemetry>(staticByKey);
+  for (const cap of liveCaptures) {
+    if (!cap.designTelemetry) continue;
+    const key = normalizeViewKey(cap.routePath);
+    const existing = mergedByKey.get(key);
+    mergedByKey.set(key, existing ? mergeDesignTelemetry(existing, cap.designTelemetry)! : cap.designTelemetry);
+  }
+
+  const telemetryByView = Array.from(mergedByKey.values());
+  const verdicts: DesignDecisionVerdict[] = [];
+  const findings: UxFinding[] = [];
+  const seenFindingIds = new Set<string>();
+
+  for (const telemetry of telemetryByView) {
+    const slug = slugifyViewId(telemetry.viewId);
+    for (const skill of DETERMINISTIC_DECISION_SKILLS) {
+      const res = skill.evaluate({
+        telemetry,
+        overrides: decisionOverrides,
+        slug,
+      });
+      verdicts.push(...res.verdicts);
+      for (const f of res.findings) {
+        if (!seenFindingIds.has(f.id)) {
+          seenFindingIds.add(f.id);
+          findings.push(f);
+        }
+      }
+    }
+  }
+
+  // Cross-view consistency evaluation (e.g. same button "Salir" changing radius/height across views)
+  const crossViewRes = evaluateCrossViewVariantConsistency(telemetryByView);
+  verdicts.push(...crossViewRes.verdicts);
+  for (const f of crossViewRes.findings) {
+    if (!seenFindingIds.has(f.id)) {
+      seenFindingIds.add(f.id);
+      findings.push(f);
+    }
+  }
+
+  return {
+    telemetryByView,
+    verdicts,
+    findings,
+  };
+}
+
+export function formatDesignDecisionsForPrompt(
+  verdicts: DesignDecisionVerdict[],
+  telemetryByView: ViewDesignTelemetry[]
+): string {
+  if (telemetryByView.length === 0) return '';
+
+  const lines: string[] = [
+    '## Juicio de Diseño y Árboles de Decisión (10 Skills Deterministas)',
+    'Aplica el marco **Arquetipo → Señales medidas → Tradeoff → Decisión recomendada** al razonar sobre layouts, filtros, formularios largos, procedimientos multi-paso y oficio visual (inspeccionando también las capturas):',
+    '- Filtros: 1–5 filtros compactos en dashboard/tabla ancha -> Barra Superior; >= 6 facetas sin nav lateral -> Left Faceted Sidebar; >= 6 facetas CON nav lateral -> Drawer colapsable ("Filtros (N)").',
+    '- Flujos multi-paso / creación: siempre exigir indicador "Paso X de Y" (Stepper), botón "Anterior" sin perder datos y revisión final.',
+    '- Formularios: 1–5 campos -> 1 vista/1 columna; 6–10 -> <fieldset> Chunking; 11–17 -> dividir en 3–4 pasos o acordeón; >= 18 -> Wizard obligatorio (3–5 pasos) + borrador. Si propones dividir un formulario largo, sugiere los nombres concretos de los pasos según los campos reales.',
+    '- Modal vs. Drawer vs. Página: > 5 campos o scroll interno en modal -> migrar a Side Drawer (6–10 campos) o Página dedicada (>= 11 campos).',
+    '- Dashboard: evitar doble sidebar (< 62% ancho útil) y sobrecarga de > 6 KPIs sin jerarquía.',
+    '- Proporción, alineación, truncamiento y variaciones: ajustar dropdowns sobredimensionados al ancho real de sus opciones; alinear controles hermanos del mismo propósito y líneas base de tarjetas KPI; evitar textos truncados con "..." sin tooltip/wrap adecuado; unificar border-radius, altura y escala entre variaciones de un mismo componente dentro y entre vistas.',
+  ];
+
+  if (verdicts.length > 0) {
+    lines.push('', 'Veredictos deterministas ya disparados:');
+    for (const v of verdicts.slice(0, 10)) {
+      lines.push(
+        `- [${v.skillId} · ${v.viewId} (${v.archetype})] Actual: ${v.currentPattern} → Recomendado: ${v.recommendedPattern}. Señales: ${v.measuredSignals.join('; ')}.`
+      );
+    }
+  }
+
+  return lines.join('\n');
+}

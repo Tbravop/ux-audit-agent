@@ -12,6 +12,7 @@ import {
   type ProjectComponentOverrides,
 } from '../analyzers/components/componentContracts.js';
 import { analyzeProjectDesignSystem } from '../analyzers/components/projectDesignSystemAnalyzer.js';
+import { evaluateDesignDecisions } from '../analyzers/decisions/designDecisionEngine.js';
 import { inspectLiveSite } from '../analyzers/live/browserInspector.js';
 import { scanSourceDirectory } from '../analyzers/static/fileScanner.js';
 import { analyzeStaticFile } from '../analyzers/static/htmlAnalyzer.js';
@@ -37,6 +38,7 @@ import {
   type AuditDepth,
   type CardSortItem,
   type CardSortingAnalysis,
+  type DesignDecisionVerdict,
   type FixPlan,
   type LiveViewCapture,
   type NavigationAnalysis,
@@ -47,6 +49,7 @@ import {
   type UxAuditReport,
   type UxBrief,
   type UxFinding,
+  type ViewDesignTelemetry,
   type ViewStateCoverage,
 } from '../types/audit.js';
 import { buildFixPlan } from './fixPlanner.js';
@@ -82,6 +85,8 @@ interface TechnicalEvidenceCache {
   spaDiscovery?: SpaDiscoveryResult;
   componentOverrides?: ProjectComponentOverrides;
   projectDesignSystem?: ProjectDesignSystemInventory;
+  designDecisions: DesignDecisionVerdict[];
+  designTelemetryByView: ViewDesignTelemetry[];
   deterministicFindings: UxFinding[];
   stateCoverage: ViewStateCoverage[];
   navigation: NavigationAnalysis;
@@ -94,6 +99,8 @@ function emptyTechnicalCache(): TechnicalEvidenceCache {
     scanned: false,
     staticFiles: [],
     liveCaptures: [],
+    designDecisions: [],
+    designTelemetryByView: [],
     deterministicFindings: [],
     stateCoverage: [],
     navigation: {
@@ -639,9 +646,19 @@ export async function runConversationalSession(
       techCache.stateCoverage = techCache.staticFiles
         .filter((sf) => sf.fileType !== 'css' && sf.isView !== false)
         .map((sf) => sf.stateCoverage);
-      techCache.deterministicFindings = [...allFindings, ...navFindings, ...taxFindings].map(
-        enrichFindingMetadata
-      );
+      const decisionRes = evaluateDesignDecisions({
+        staticFiles: techCache.staticFiles,
+        liveCaptures: techCache.liveCaptures,
+        overrides: componentOverrides,
+      });
+      techCache.designDecisions = decisionRes.verdicts;
+      techCache.designTelemetryByView = decisionRes.telemetryByView;
+      techCache.deterministicFindings = [
+        ...allFindings,
+        ...navFindings,
+        ...taxFindings,
+        ...decisionRes.findings,
+      ].map(enrichFindingMetadata);
       techCache.projectDesignSystem = await analyzeProjectDesignSystem({
         sourceDir: srcDir,
         staticFiles: techCache.staticFiles,
@@ -695,6 +712,8 @@ export async function runConversationalSession(
         componentAudit: preliminaryComponentAudit,
         componentOverrides: techCache.componentOverrides,
         projectDesignSystem: techCache.projectDesignSystem,
+        designDecisions: techCache.designDecisions,
+        designTelemetryByView: techCache.designTelemetryByView,
         enableAi: aiEnabled,
         model,
       });
@@ -767,7 +786,7 @@ export async function runConversationalSession(
       sessionState.report = {
         metadata: {
           generatedAt: new Date().toISOString(),
-          toolVersion: '2.2.0',
+          toolVersion: '2.3.0',
           sourceDir: srcDir ? path.resolve(srcDir) : undefined,
           targetUrl,
           aiEnabled: aiResult.usedAi,
@@ -784,6 +803,7 @@ export async function runConversationalSession(
         heuristicChecklist,
         componentAudit,
         projectDesignSystem: techCache.projectDesignSystem,
+        designDecisions: techCache.designDecisions,
         findings: combinedFindings,
         stateCoverage: techCache.stateCoverage,
         navigation,

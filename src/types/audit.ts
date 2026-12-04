@@ -370,6 +370,172 @@ export const ProjectDesignSystemInventorySchema = z.object({
 });
 export type ProjectDesignSystemInventory = z.infer<typeof ProjectDesignSystemInventorySchema>;
 
+export const ViewArchetypeSchema = z.enum([
+  'dashboard',
+  'list-catalog',
+  'form-creation',
+  'wizard-flow',
+  'detail',
+  'auth',
+  'landing',
+  'general',
+]);
+export type ViewArchetype = z.infer<typeof ViewArchetypeSchema>;
+
+export const DesignDecisionSkillIdSchema = z.enum([
+  'filter-placement',
+  'wizard-progress',
+  'progressive-form',
+  'modal-vs-drawer',
+  'dashboard-density',
+  'navigation-layout',
+  'control-proportion',
+  'peer-alignment',
+  'truncation-guard',
+  'variant-consistency',
+]);
+export type DesignDecisionSkillId = z.infer<typeof DesignDecisionSkillIdSchema>;
+
+export const ViewDesignTelemetrySchema = z.object({
+  viewId: z.string(),
+  sourcePath: z.string().optional(),
+  url: z.string().optional(),
+  archetype: ViewArchetypeSchema.default('general'),
+  filterLayout: z
+    .object({
+      position: z.enum(['top', 'left', 'right', 'drawer', 'none']).default('none'),
+      filterCount: z.number().default(0),
+      heightPx: z.number().default(0),
+      widthPx: z.number().default(0),
+      wrapsMultipleRows: z.boolean().default(false),
+      hasActiveFilterChips: z.boolean().default(false),
+      hasClearFilters: z.boolean().default(false),
+    })
+    .default({}),
+  navigationLayout: z
+    .object({
+      hasLeftSidebar: z.boolean().default(false),
+      leftSidebarWidthPx: z.number().default(0),
+      topNavItemCount: z.number().default(0),
+      hasDoubleSidebar: z.boolean().default(false),
+      mainContentWidthRatio: z.number().default(1),
+    })
+    .default({}),
+  formComplexity: z
+    .object({
+      formCount: z.number().default(0),
+      maxFieldsInSingleForm: z.number().default(0),
+      requiredFieldsCount: z.number().default(0),
+      optionalFieldsCount: z.number().default(0),
+      fieldsetCount: z.number().default(0),
+      hasMultiColumnInputs: z.boolean().default(false),
+      formHeightToViewportRatio: z.number().default(0),
+      modalFormFieldsCount: z.number().default(0),
+      modalHasInternalScroll: z.boolean().default(false),
+      hasStepControls: z.boolean().default(false),
+      hasBackStepControl: z.boolean().default(false),
+      hasProgressIndicator: z.boolean().default(false),
+      hasReviewStep: z.boolean().default(false),
+      detectedStepCount: z.number().default(0),
+    })
+    .default({}),
+  dataDensity: z
+    .object({
+      tableCount: z.number().default(0),
+      maxTableColumns: z.number().default(0),
+      chartCount: z.number().default(0),
+      kpiCardCount: z.number().default(0),
+    })
+    .default({}),
+  visualCraft: z
+    .object({
+      disproportionateDropdowns: z
+        .array(
+          z.object({
+            label: z.string(),
+            selector: z.string(),
+            containerWidthPx: z.number(),
+            contentWidthPx: z.number(),
+            fillRatio: z.number(),
+          })
+        )
+        .default([]),
+      crampedControlSpacing: z
+        .array(
+          z.object({
+            issueType: z.enum(['icon-edge-cramped', 'asymmetric-padding', 'icon-label-cramped']),
+            label: z.string(),
+            selector: z.string(),
+            measuredPx: z.number(),
+            oppositePx: z.number().optional(),
+            detail: z.string(),
+          })
+        )
+        .default([]),
+      misalignedPeerGroups: z
+        .array(
+          z.object({
+            groupType: z.enum(['toolbar-controls', 'kpi-cards', 'sibling-buttons']),
+            sampleLabels: z.array(z.string()),
+            verticalOffsetPx: z.number(),
+            heightDeltaPx: z.number(),
+            detail: z.string(),
+          })
+        )
+        .default([]),
+      truncatedElements: z
+        .array(
+          z.object({
+            context: z.enum(['table-cell', 'button-tab', 'heading-title', 'label-badge']),
+            text: z.string(),
+            selector: z.string(),
+            hasTooltip: z.boolean(),
+            overflowPx: z.number(),
+          })
+        )
+        .default([]),
+      controlStyleSamples: z
+        .array(
+          z.object({
+            role: z.enum(['button', 'input-select', 'badge']),
+            normalizedLabel: z.string(),
+            selector: z.string(),
+            heightPx: z.number(),
+            borderRadiusPx: z.number(),
+            radiusShape: z.enum(['square', 'rounded', 'pill']),
+            fontSizePx: z.number(),
+            paddingX: z.number(),
+          })
+        )
+        .default([]),
+    })
+    .optional(),
+});
+export type ViewDesignTelemetry = z.infer<typeof ViewDesignTelemetrySchema>;
+
+export const DesignDecisionVerdictSchema = z.object({
+  id: z.string(),
+  skillId: DesignDecisionSkillIdSchema,
+  skillName: z.string(),
+  viewId: z.string(),
+  archetype: ViewArchetypeSchema,
+  status: z.enum(['aligned', 'adjust', 'critical_adjust']),
+  severity: SeveritySchema,
+  currentPattern: z.string(),
+  recommendedPattern: z.string(),
+  measuredSignals: z.array(z.string()).default([]),
+  rationale: z.string(),
+  tradeoffSummary: z.string(),
+  frameworkReference: z.string(),
+  location: z
+    .object({
+      file: z.string().optional(),
+      url: z.string().optional(),
+    })
+    .default({}),
+});
+export type DesignDecisionVerdict = z.infer<typeof DesignDecisionVerdictSchema>;
+
 export const LiveViewCaptureSchema = z.object({
   url: z.string(),
   routePath: z.string(),
@@ -417,6 +583,7 @@ export const LiveViewCaptureSchema = z.object({
   chartAudit: ChartAuditSummarySchema.optional(),
   liveFlowSummary: LiveFlowSummarySchema.optional(),
   componentCounts: z.record(z.string(), z.number()).optional(),
+  designTelemetry: ViewDesignTelemetrySchema.optional(),
   navLinks: z.array(NavLinkItemSchema),
   headings: z.array(z.object({ level: z.number(), text: z.string() })),
   hasBreadcrumb: z.boolean(),
@@ -497,6 +664,7 @@ export const UxAuditReportSchema = z.object({
   heuristicChecklist: z.array(HeuristicChecklistSectionSchema).default([]),
   componentAudit: z.array(ComponentAuditSummarySchema).default([]),
   projectDesignSystem: ProjectDesignSystemInventorySchema.optional(),
+  designDecisions: z.array(DesignDecisionVerdictSchema).default([]),
   findings: z.array(UxFindingSchema),
   stateCoverage: z.array(ViewStateCoverageSchema),
   navigation: NavigationAnalysisSchema,
@@ -523,6 +691,7 @@ export interface StaticFileAnalysis {
   primaryNavCount: number;
   stateCoverage: ViewStateCoverage;
   componentCounts?: Partial<Record<ComponentTypeId, number>>;
+  designTelemetry?: ViewDesignTelemetry;
   findings: UxFinding[];
   snippetPreview: string;
 }

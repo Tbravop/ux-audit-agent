@@ -7,6 +7,7 @@ import {
   parseComponentFilterInput,
 } from '../analyzers/components/componentContracts.js';
 import { analyzeProjectDesignSystem } from '../analyzers/components/projectDesignSystemAnalyzer.js';
+import { evaluateDesignDecisions } from '../analyzers/decisions/designDecisionEngine.js';
 import { inspectLiveSite } from '../analyzers/live/browserInspector.js';
 import { scanSourceDirectory } from '../analyzers/static/fileScanner.js';
 import { analyzeStaticFile } from '../analyzers/static/htmlAnalyzer.js';
@@ -183,9 +184,20 @@ async function executeEvidencePipeline(
     allCards
   );
 
+  const decisionRes = evaluateDesignDecisions({
+    staticFiles,
+    liveCaptures,
+    overrides: componentOverrides,
+  });
+
   const selectedSet = new Set(selectedTopicIds);
   const compFilterSet = componentFilter ? new Set(componentFilter) : null;
-  const scopedDeterministic = [...allFindings, ...navFindings, ...taxFindings]
+  const scopedDeterministic = [
+    ...allFindings,
+    ...navFindings,
+    ...taxFindings,
+    ...decisionRes.findings,
+  ]
     .map((f) => {
       const enriched = enrichFindingMetadata(f);
       return {
@@ -235,6 +247,8 @@ async function executeEvidencePipeline(
     componentAudit: preliminaryComponentAudit,
     componentOverrides,
     projectDesignSystem,
+    designDecisions: decisionRes.verdicts,
+    designTelemetryByView: decisionRes.telemetryByView,
     enableAi: opts.ai,
     model: opts.model,
   });
@@ -297,7 +311,7 @@ async function executeEvidencePipeline(
   const report: UxAuditReport = {
     metadata: {
       generatedAt: new Date().toISOString(),
-      toolVersion: '2.2.0',
+      toolVersion: '2.3.0',
       sourceDir: opts.src ? path.resolve(opts.src) : undefined,
       targetUrl: opts.url,
       aiEnabled: aiResult.usedAi,
@@ -313,6 +327,7 @@ async function executeEvidencePipeline(
     heuristicChecklist,
     componentAudit,
     projectDesignSystem,
+    designDecisions: decisionRes.verdicts,
     findings: combinedFindings,
     stateCoverage,
     navigation,
@@ -364,6 +379,7 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
     liveViewsScanned: report.metadata.liveViewsScanned,
     sessionUsed,
     componentAudit: report.componentAudit.filter((c) => c.status !== 'na'),
+    designDecisions: report.designDecisions,
     projectDesignSystem: report.projectDesignSystem
       ? {
           componentizationStatus: report.projectDesignSystem.componentizationStatus,
@@ -484,6 +500,16 @@ export async function runExploreCommand(opts: ExploreCliOptions): Promise<void> 
           : chalk.red('✗ FAIL');
       console.log(
         `    ${icon} ${chalk.bold(c.displayName)} (${c.instancesDetected} inst.) — ${c.keyNotes}`
+      );
+    }
+  }
+
+  if (report.designDecisions.length > 0) {
+    console.log(chalk.bold.magenta('\n  Observaciones de Juicio de Diseño (Layout y Flujo):'));
+    for (const d of report.designDecisions.slice(0, 6)) {
+      const icon = d.status === 'critical_adjust' ? chalk.red('✗') : chalk.yellow('⚠');
+      console.log(
+        `    ${icon} [${d.viewId}] ${chalk.bold(d.recommendedPattern)} — ${d.rationale}`
       );
     }
   }
