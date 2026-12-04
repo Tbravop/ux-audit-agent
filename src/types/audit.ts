@@ -48,6 +48,20 @@ export const UxCategorySchema = z.enum([
 ]);
 export type UxCategory = z.infer<typeof UxCategorySchema>;
 
+export const ComponentTypeIdSchema = z.enum([
+  'button',
+  'menu-navigation',
+  'dropdown-select',
+  'modal-dialog',
+  'tabs',
+  'form-input',
+  'data-table',
+  'tooltip-popover',
+  'accordion',
+  'toast-alert',
+]);
+export type ComponentTypeId = z.infer<typeof ComponentTypeIdSchema>;
+
 export const UxFindingSchema = z.object({
   id: z.string(),
   severity: SeveritySchema,
@@ -55,6 +69,7 @@ export const UxFindingSchema = z.object({
   category: UxCategorySchema,
   topicId: z.string().optional(),
   heuristicId: z.string().optional(),
+  componentType: ComponentTypeIdSchema.optional(),
   title: z.string(),
   description: z.string(),
   userImpact: z.string(),
@@ -310,6 +325,51 @@ export const LiveFlowSummarySchema = z.object({
 });
 export type LiveFlowSummary = z.infer<typeof LiveFlowSummarySchema>;
 
+export const ComponentAuditSummarySchema = z.object({
+  componentType: ComponentTypeIdSchema,
+  displayName: z.string(),
+  instancesDetected: z.number().default(0),
+  status: AuditCheckStatusSchema,
+  findingsCount: z.number().default(0),
+  criticalCount: z.number().default(0),
+  highCount: z.number().default(0),
+  apgReference: z.string(),
+  keyNotes: z.string(),
+});
+export type ComponentAuditSummary = z.infer<typeof ComponentAuditSummarySchema>;
+
+export const NonComponentizedPatternSchema = z.object({
+  componentType: ComponentTypeIdSchema,
+  displayName: z.string(),
+  occurrences: z.number(),
+  files: z.array(z.string()).default([]),
+  reason: z.string(),
+  statesAtRisk: z.array(z.string()).default([]),
+});
+export type NonComponentizedPattern = z.infer<typeof NonComponentizedPatternSchema>;
+
+export const ProjectDesignSystemInventorySchema = z.object({
+  componentizationStatus: z.enum(['none', 'partial', 'mature']),
+  hasDesignMd: z.boolean().default(false),
+  designMdPath: z.string().optional(),
+  hasComponentsMd: z.boolean().default(false),
+  componentsMdPath: z.string().optional(),
+  hasCustomOverridesFile: z.boolean().default(false),
+  uiLibrariesDetected: z.array(z.string()).default([]),
+  reusableComponentsFound: z
+    .array(
+      z.object({
+        name: z.string(),
+        relativePath: z.string(),
+      })
+    )
+    .default([]),
+  nonComponentizedPatterns: z.array(NonComponentizedPatternSchema).default([]),
+  consistencyObservation: z.string(),
+  designDocsExcerpt: z.string().optional(),
+});
+export type ProjectDesignSystemInventory = z.infer<typeof ProjectDesignSystemInventorySchema>;
+
 export const LiveViewCaptureSchema = z.object({
   url: z.string(),
   routePath: z.string(),
@@ -356,6 +416,7 @@ export const LiveViewCaptureSchema = z.object({
   accessibilityTreeSummary: AccessibilityTreeSummarySchema.optional(),
   chartAudit: ChartAuditSummarySchema.optional(),
   liveFlowSummary: LiveFlowSummarySchema.optional(),
+  componentCounts: z.record(z.string(), z.number()).optional(),
   navLinks: z.array(NavLinkItemSchema),
   headings: z.array(z.object({ level: z.number(), text: z.string() })),
   hasBreadcrumb: z.boolean(),
@@ -434,6 +495,8 @@ export const UxAuditReportSchema = z.object({
   scores: UxScoresSchema,
   jtbd: z.array(JtbdItemSchema).default([]),
   heuristicChecklist: z.array(HeuristicChecklistSectionSchema).default([]),
+  componentAudit: z.array(ComponentAuditSummarySchema).default([]),
+  projectDesignSystem: ProjectDesignSystemInventorySchema.optional(),
   findings: z.array(UxFindingSchema),
   stateCoverage: z.array(ViewStateCoverageSchema),
   navigation: NavigationAnalysisSchema,
@@ -459,6 +522,7 @@ export interface StaticFileAnalysis {
   hasBreadcrumb: boolean;
   primaryNavCount: number;
   stateCoverage: ViewStateCoverage;
+  componentCounts?: Partial<Record<ComponentTypeId, number>>;
   findings: UxFinding[];
   snippetPreview: string;
 }

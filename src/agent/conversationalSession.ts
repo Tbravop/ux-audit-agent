@@ -5,6 +5,13 @@ import { stdin as input, stdout as output } from 'node:process';
 import chalk from 'chalk';
 import ora from 'ora';
 import { runInteractiveApply } from '../actions/interactiveApply.js';
+import {
+  buildComponentAuditSummary,
+  inferComponentTypeFromFinding,
+  loadProjectComponentOverrides,
+  type ProjectComponentOverrides,
+} from '../analyzers/components/componentContracts.js';
+import { analyzeProjectDesignSystem } from '../analyzers/components/projectDesignSystemAnalyzer.js';
 import { inspectLiveSite } from '../analyzers/live/browserInspector.js';
 import { scanSourceDirectory } from '../analyzers/static/fileScanner.js';
 import { analyzeStaticFile } from '../analyzers/static/htmlAnalyzer.js';
@@ -33,6 +40,7 @@ import {
   type FixPlan,
   type LiveViewCapture,
   type NavigationAnalysis,
+  type ProjectDesignSystemInventory,
   type StaticFileAnalysis,
   type TaxonomyAnalysis,
   type TaxonomyLabel,
@@ -72,6 +80,8 @@ interface TechnicalEvidenceCache {
   staticFiles: StaticFileAnalysis[];
   liveCaptures: LiveViewCapture[];
   spaDiscovery?: SpaDiscoveryResult;
+  componentOverrides?: ProjectComponentOverrides;
+  projectDesignSystem?: ProjectDesignSystemInventory;
   deterministicFindings: UxFinding[];
   stateCoverage: ViewStateCoverage[];
   navigation: NavigationAnalysis;
@@ -546,6 +556,9 @@ export async function runConversationalSession(
       const allLabels: TaxonomyLabel[] = [];
       const allCards: CardSortItem[] = [];
 
+      const componentOverrides = await loadProjectComponentOverrides(srcDir);
+      techCache.componentOverrides = componentOverrides;
+
       if (srcDir) {
         const spinner = ora(`Analizando código fuente y antipatrones en ${srcDir}...`).start();
         try {
@@ -556,7 +569,7 @@ export async function runConversationalSession(
             techCache.spaDiscovery.componentToRoute
           );
           for (const file of scanned) {
-            const analysis = analyzeStaticFile(file);
+            const analysis = analyzeStaticFile(file, componentOverrides);
             techCache.staticFiles.push(analysis);
             allFindings.push(...analysis.findings);
             allLabels.push(...analysis.labels);
@@ -591,6 +604,7 @@ export async function runConversationalSession(
             slowMo: opts.slowMo ? Math.max(0, Number(opts.slowMo) || 0) : undefined,
             storageStatePath: opts.session,
             exploreFlows: opts.exploreFlows ?? Boolean(opts.headed),
+            componentOverrides,
             onProgress: (msg) => {
               spinner.text = msg;
             },
@@ -628,6 +642,11 @@ export async function runConversationalSession(
       techCache.deterministicFindings = [...allFindings, ...navFindings, ...taxFindings].map(
         enrichFindingMetadata
       );
+      techCache.projectDesignSystem = await analyzeProjectDesignSystem({
+        sourceDir: srcDir,
+        staticFiles: techCache.staticFiles,
+        liveCaptures: techCache.liveCaptures,
+      });
       techCache.scanned = true;
       iaSpinner.succeed(
         `IA consolidada (${navigation.nodes.length} vistas · ${taxonomy.totalLabels} etiquetas · ${techCache.deterministicFindings.length} hallazgos deterministas).`
@@ -656,6 +675,12 @@ export async function runConversationalSession(
           : `Consolidando diagnóstico determinista sobre ${selectedSkills.length} tema(s)...`
       ).start();
 
+      const preliminaryComponentAudit = buildComponentAuditSummary({
+        staticFiles: techCache.staticFiles,
+        liveCaptures: techCache.liveCaptures,
+        findings: scopedDeterministic,
+      });
+
       const aiResult = await runUxReasoningAgent({
         selectedSkills,
         topicDepths,
@@ -667,6 +692,9 @@ export async function runConversationalSession(
         navigation: techCache.navigation,
         taxonomy: techCache.taxonomy,
         cardSorting: techCache.cardSorting,
+        componentAudit: preliminaryComponentAudit,
+        componentOverrides: techCache.componentOverrides,
+        projectDesignSystem: techCache.projectDesignSystem,
         enableAi: aiEnabled,
         model,
       });
@@ -679,9 +707,19 @@ export async function runConversationalSession(
         aiSpinner.succeed('Evaluación determinista completada.');
       }
 
-      const combinedFindings = [...scopedDeterministic, ...aiResult.additionalFindings].map(
-        enrichFindingMetadata
-      );
+      const combinedFindings = [...scopedDeterministic, ...aiResult.additionalFindings].map((f) => {
+        const enriched = enrichFindingMetadata(f);
+        return {
+          ...enriched,
+          componentType: enriched.componentType ?? inferComponentTypeFromFinding(enriched),
+        };
+      });
+
+      const componentAudit = buildComponentAuditSummary({
+        staticFiles: techCache.staticFiles,
+        liveCaptures: techCache.liveCaptures,
+        findings: combinedFindings,
+      });
 
       const navigation: NavigationAnalysis = {
         ...techCache.navigation,
@@ -729,7 +767,7 @@ export async function runConversationalSession(
       sessionState.report = {
         metadata: {
           generatedAt: new Date().toISOString(),
-          toolVersion: '2.0.0',
+          toolVersion: '2.2.0',
           sourceDir: srcDir ? path.resolve(srcDir) : undefined,
           targetUrl,
           aiEnabled: aiResult.usedAi,
@@ -744,6 +782,8 @@ export async function runConversationalSession(
         scores,
         jtbd: aiResult.jtbd,
         heuristicChecklist,
+        componentAudit,
+        projectDesignSystem: techCache.projectDesignSystem,
         findings: combinedFindings,
         stateCoverage: techCache.stateCoverage,
         navigation,
@@ -781,9 +821,20 @@ export async function runConversationalSession(
         const artifacts = await exportAuditArtifacts(sessionState.report, sessionState.fixPlan, outDir);
         sessionState.lastFixPlanPath = artifacts.fixPlanPath;
         exportSpinner.succeed(`Entregables guardados en ${outDir}`);
-        console.log(chalk.gray(`  • Markdown: ${artifacts.markdownPath}`));
-        console.log(chalk.gray(`  • HTML:     ${artifacts.htmlPath}`));
-        console.log(chalk.gray(`  • JSON:     ${artifacts.jsonPath}`));
+        console.log(chalk.gray(`  • Markdown:                ${artifacts.markdownPath}`));
+        console.log(chalk.gray(`  • HTML:                    ${artifacts.htmlPath}`));
+        console.log(chalk.gray(`  • Inventario Componentes:  ${artifacts.componentInventoryPath}`));
+        console.log(chalk.gray(`  • JSON:                    ${artifacts.jsonPath}`));
+        if (
+          sessionState.report.projectDesignSystem &&
+          sessionState.report.projectDesignSystem.componentizationStatus !== 'mature'
+        ) {
+          console.log(
+            chalk.yellow(
+              `  ⚠ ${sessionState.report.projectDesignSystem.consistencyObservation}`
+            )
+          );
+        }
         if (sessionState.fixPlan.patches.length > 0) {
           console.log(
             chalk.green(
@@ -905,7 +956,8 @@ export async function runConversationalSession(
         sessionState.lastFixPlanPath = artifacts.fixPlanPath;
         console.log(chalk.green(`\n✓ Reportes exportados en ${outDir}`));
         console.log(chalk.gray(`  • ${artifacts.markdownPath}`));
-        console.log(chalk.gray(`  • ${artifacts.htmlPath}\n`));
+        console.log(chalk.gray(`  • ${artifacts.htmlPath}`));
+        console.log(chalk.gray(`  • ${artifacts.componentInventoryPath}\n`));
         continue;
       }
 

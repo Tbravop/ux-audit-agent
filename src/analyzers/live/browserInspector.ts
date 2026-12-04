@@ -6,12 +6,15 @@ import type {
   AccessibilityTreeSummary,
   CardSortItem,
   ChartAuditSummary,
+  ComponentTypeId,
   LiveFlowSummary,
   LiveViewCapture,
   NavLinkItem,
   TaxonomyLabel,
   UxFinding,
 } from '../../types/audit.js';
+import type { ProjectComponentOverrides } from '../components/componentContracts.js';
+import { auditLiveComponents } from '../components/componentLiveAuditor.js';
 import { normalizeHrefTarget, normalizePathLike } from '../static/fileScanner.js';
 import { exploreLiveFlows } from './liveFlowExplorer.js';
 import { resolveExistingSessionPath } from './sessionAuth.js';
@@ -22,6 +25,8 @@ export interface LiveInspectionOptions {
   slowMo?: number;
   storageStatePath?: string;
   exploreFlows?: boolean;
+  componentFilter?: ComponentTypeId[];
+  componentOverrides?: ProjectComponentOverrides;
   onProgress?: (message: string) => void;
 }
 
@@ -566,6 +571,18 @@ export async function inspectLiveSite(
           await mobileCtx.close();
         }
 
+        // Component-level WAI-ARIA APG & Visual Hierarchy audit
+        const compLiveRes = await auditLiveComponents(page, {
+          currentUrl,
+          routePath,
+          slug,
+          interactiveProbes: exploreFlowsEnabled,
+          overrides: options.componentOverrides,
+          componentFilter: options.componentFilter,
+          onProgress: emit,
+        });
+        findings.push(...compLiveRes.findings);
+
         // Interactive real-time flow exploration (keyboard Tab, dead controls, modal Escape, empty form validation)
         let liveFlowSummary: LiveFlowSummary | undefined;
         const discoveredSpaButtons: Array<{ label: string; route: string }> = [];
@@ -735,6 +752,7 @@ export async function inspectLiveSite(
           accessibilityTreeSummary,
           chartAudit,
           liveFlowSummary,
+          componentCounts: compLiveRes.componentCounts,
           navLinks,
           headings: domData.headings,
           hasBreadcrumb: domData.hasBreadcrumb,

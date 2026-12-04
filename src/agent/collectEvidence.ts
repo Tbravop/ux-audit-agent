@@ -1,5 +1,12 @@
 import path from 'node:path';
 import chalk from 'chalk';
+import {
+  buildComponentAuditSummary,
+  inferComponentTypeFromFinding,
+  loadProjectComponentOverrides,
+  parseComponentFilterInput,
+} from '../analyzers/components/componentContracts.js';
+import { analyzeProjectDesignSystem } from '../analyzers/components/projectDesignSystemAnalyzer.js';
 import { inspectLiveSite } from '../analyzers/live/browserInspector.js';
 import { scanSourceDirectory } from '../analyzers/static/fileScanner.js';
 import { analyzeStaticFile } from '../analyzers/static/htmlAnalyzer.js';
@@ -50,6 +57,7 @@ export interface CollectOptions {
   slowMo?: string;
   session?: string;
   exploreFlows?: boolean;
+  components?: string;
 }
 
 export interface ExploreCliOptions {
@@ -57,6 +65,7 @@ export interface ExploreCliOptions {
   src?: string;
   routes?: string;
   topics?: string;
+  components?: string;
   depth?: string;
   out: string;
   maxFiles: string;
@@ -95,6 +104,8 @@ async function executeEvidencePipeline(
   const maxFiles = Math.max(1, Number(opts.maxFiles) || 100);
   const maxPages = Math.max(1, Number(opts.maxPages) || 8);
   const slowMo = opts.slowMo ? Math.max(0, Number(opts.slowMo) || 0) : undefined;
+  const componentFilter = parseComponentFilterInput(opts.components);
+  const componentOverrides = await loadProjectComponentOverrides(opts.src);
 
   const staticFiles: StaticFileAnalysis[] = [];
   let liveCaptures: LiveViewCapture[] = [];
@@ -109,7 +120,7 @@ async function executeEvidencePipeline(
     spaDiscovery = await discoverSpaRoutes(opts.src);
     const scanned = await scanSourceDirectory(opts.src, maxFiles, spaDiscovery.componentToRoute);
     for (const file of scanned) {
-      const analysis = analyzeStaticFile(file);
+      const analysis = analyzeStaticFile(file, componentOverrides);
       staticFiles.push(analysis);
       allFindings.push(...analysis.findings);
       allLabels.push(...analysis.labels);
@@ -134,6 +145,8 @@ async function executeEvidencePipeline(
         slowMo,
         storageStatePath: opts.session,
         exploreFlows: opts.exploreFlows ?? Boolean(opts.headed),
+        componentFilter,
+        componentOverrides,
         onProgress,
       });
       liveCaptures = liveRes.captures;
@@ -171,9 +184,19 @@ async function executeEvidencePipeline(
   );
 
   const selectedSet = new Set(selectedTopicIds);
+  const compFilterSet = componentFilter ? new Set(componentFilter) : null;
   const scopedDeterministic = [...allFindings, ...navFindings, ...taxFindings]
-    .map(enrichFindingMetadata)
+    .map((f) => {
+      const enriched = enrichFindingMetadata(f);
+      return {
+        ...enriched,
+        componentType: enriched.componentType ?? inferComponentTypeFromFinding(enriched),
+      };
+    })
     .filter((f) => {
+      if (compFilterSet) {
+        if (!f.componentType || !compFilterSet.has(f.componentType)) return false;
+      }
       const tId = f.topicId || mapFindingToTopicId(f.category, f.id);
       if (selectedSet.has(tId)) return true;
       if (selectedSet.has('usabilidad-y-evaluacion-heuristica') && (f.heuristicId || f.severity === 'critical')) {
@@ -186,6 +209,19 @@ async function executeEvidencePipeline(
     .filter((sf) => sf.fileType !== 'css' && sf.isView !== false)
     .map((sf) => sf.stateCoverage);
 
+  const preliminaryComponentAudit = buildComponentAuditSummary({
+    staticFiles,
+    liveCaptures,
+    findings: scopedDeterministic,
+    componentFilter,
+  });
+
+  const projectDesignSystem = await analyzeProjectDesignSystem({
+    sourceDir: opts.src,
+    staticFiles,
+    liveCaptures,
+  });
+
   const aiResult = await runUxReasoningAgent({
     selectedSkills,
     topicDepths,
@@ -196,13 +232,27 @@ async function executeEvidencePipeline(
     navigation,
     taxonomy,
     cardSorting,
+    componentAudit: preliminaryComponentAudit,
+    componentOverrides,
+    projectDesignSystem,
     enableAi: opts.ai,
     model: opts.model,
   });
 
-  const combinedFindings = [...scopedDeterministic, ...aiResult.additionalFindings].map(
-    enrichFindingMetadata
-  );
+  const combinedFindings = [...scopedDeterministic, ...aiResult.additionalFindings].map((f) => {
+    const enriched = enrichFindingMetadata(f);
+    return {
+      ...enriched,
+      componentType: enriched.componentType ?? inferComponentTypeFromFinding(enriched),
+    };
+  });
+
+  const componentAudit = buildComponentAuditSummary({
+    staticFiles,
+    liveCaptures,
+    findings: combinedFindings,
+    componentFilter,
+  });
 
   if (aiResult.proposedNavigationMermaid) {
     navigation.proposedMermaid = aiResult.proposedNavigationMermaid;
@@ -247,7 +297,7 @@ async function executeEvidencePipeline(
   const report: UxAuditReport = {
     metadata: {
       generatedAt: new Date().toISOString(),
-      toolVersion: '2.1.0',
+      toolVersion: '2.2.0',
       sourceDir: opts.src ? path.resolve(opts.src) : undefined,
       targetUrl: opts.url,
       aiEnabled: aiResult.usedAi,
@@ -261,6 +311,8 @@ async function executeEvidencePipeline(
     scores,
     jtbd: aiResult.jtbd,
     heuristicChecklist,
+    componentAudit,
+    projectDesignSystem,
     findings: combinedFindings,
     stateCoverage,
     navigation,
@@ -311,6 +363,21 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
     filesScanned: report.metadata.filesScanned,
     liveViewsScanned: report.metadata.liveViewsScanned,
     sessionUsed,
+    componentAudit: report.componentAudit.filter((c) => c.status !== 'na'),
+    projectDesignSystem: report.projectDesignSystem
+      ? {
+          componentizationStatus: report.projectDesignSystem.componentizationStatus,
+          hasDesignMd: report.projectDesignSystem.hasDesignMd,
+          designMdPath: report.projectDesignSystem.designMdPath,
+          hasComponentsMd: report.projectDesignSystem.hasComponentsMd,
+          componentsMdPath: report.projectDesignSystem.componentsMdPath,
+          hasCustomOverridesFile: report.projectDesignSystem.hasCustomOverridesFile,
+          uiLibrariesDetected: report.projectDesignSystem.uiLibrariesDetected,
+          reusableComponentsFound: report.projectDesignSystem.reusableComponentsFound,
+          nonComponentizedPatterns: report.projectDesignSystem.nonComponentizedPatterns,
+          consistencyObservation: report.projectDesignSystem.consistencyObservation,
+        }
+      : undefined,
     liveFlows: report.liveCaptures
       .filter((c) => c.liveFlowSummary)
       .map((c) => ({
@@ -356,6 +423,7 @@ export async function runExploreCommand(opts: ExploreCliOptions): Promise<void> 
       src: opts.src,
       routes: opts.routes,
       topics: opts.topics,
+      components: opts.components,
       depth: opts.depth || 'deep',
       out: opts.out,
       maxFiles: opts.maxFiles,
@@ -404,8 +472,30 @@ export async function runExploreCommand(opts: ExploreCliOptions): Promise<void> 
     }
   }
 
+  const activeComponents = report.componentAudit.filter((c) => c.status !== 'na');
+  if (activeComponents.length > 0) {
+    console.log(chalk.bold.cyan('\n  Auditoría por Tipo de Componente:'));
+    for (const c of activeComponents) {
+      const icon =
+        c.status === 'pass'
+          ? chalk.green('✓ PASS')
+          : c.status === 'warn'
+          ? chalk.yellow('⚠ WARN')
+          : chalk.red('✗ FAIL');
+      console.log(
+        `    ${icon} ${chalk.bold(c.displayName)} (${c.instancesDetected} inst.) — ${c.keyNotes}`
+      );
+    }
+  }
+
+  if (report.projectDesignSystem && report.projectDesignSystem.componentizationStatus !== 'mature') {
+    console.log(chalk.bold.yellow('\n  Observación de Design System y Componentes:'));
+    console.log(chalk.yellow(`    ${report.projectDesignSystem.consistencyObservation}`));
+  }
+
   console.log('\n' + chalk.bold('Entregables generados:'));
-  console.log(`  • Markdown:  ${artifacts.markdownPath}`);
-  console.log(`  • Dashboard: ${artifacts.htmlPath}`);
-  console.log(`  • JSON:      ${artifacts.jsonPath}\n`);
+  console.log(`  • Markdown:                ${artifacts.markdownPath}`);
+  console.log(`  • Dashboard:               ${artifacts.htmlPath}`);
+  console.log(`  • Inventario Componentes:  ${artifacts.componentInventoryPath}`);
+  console.log(`  • JSON:                    ${artifacts.jsonPath}\n`);
 }

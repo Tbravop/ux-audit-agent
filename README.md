@@ -1,6 +1,6 @@
-# UX Audit Agent (v2.0)
+# UX Audit Agent (v2.2)
 
-Agente **conversacional, modular y 100 % portable** de auditoría UX/UI y Arquitectura de Información. Combina **10 skills UX embebidas**, base de conocimiento local en `docs/ux-knowledge/`, **análisis estático de código** (HTML, JSX/TSX, Vue, Angular, Svelte, CSS), **inspección en vivo con Playwright** (árbol de accesibilidad, móvil `390×844`, gráficos y simulación de estados) y **razonamiento multimodal con Gemini (`@google/genai`)**.
+Agente **conversacional, modular y 100 % portable** de auditoría UX/UI y Arquitectura de Información. Combina **10 skills UX embebidas**, **Motor de Mejores Prácticas por Componente UI** (`button`, `menu-navigation`, `dropdown-select`, `modal-dialog`, `tabs`, `form-input`, `data-table`, `tooltip-popover`, `accordion`, `toast-alert` basado en WAI-ARIA APG + WCAG 2.2 + NN/g), base de conocimiento local en `docs/ux-knowledge/`, **análisis estático de código**, **exploración en vivo con Playwright** (botones, filtros, teclado `Tab`/`Arrow`/`Escape`, Focus Trap, árbol A11y, móvil `390×844` y estados) y **razonamiento multimodal con Gemini (`@google/genai`)**.
 
 ---
 
@@ -73,8 +73,10 @@ ux-audit --src ./mi-app --url http://localhost:5173 --headed
 # 2. Guardar sesión autenticada en navegador visible (para apps con login/SSO)
 ux-audit auth --url http://localhost:5173/Login
 
-# 3. Exploración interactiva en tiempo real (navegador visible + Tab/clics/Escape/formularios + nota /10)
+# 3. Exploración interactiva en tiempo real (navegador visible + botones/filtros/componentes APG + nota /10)
 ux-audit explore --url http://localhost:5174 --src ./mi-app --routes /Shipping,/Proyectos
+# Focalizar auditoría en componentes específicos:
+ux-audit explore --url http://localhost:5174 --src ./mi-app --components button,dropdown-select,menu-navigation,modal-dialog,tabs,data-table
 # Modo oculto (CI/scripts):
 ux-audit explore --url http://localhost:5174 --headless --no-ai
 
@@ -87,10 +89,18 @@ ux-audit apply --plan ./ux-report/ux-fix-plan.json
 ux-audit apply --plan ./ux-report/ux-fix-plan.json --dry-run
 ```
 
+## Personalización por Proyecto / Design System
+
+`ux-audit` adapta automáticamente la auditoría al sistema de diseño de tu proyecto:
+- Lee `DESIGN.md` y `COMPONENTS.md` en la raíz del proyecto como referencia de diseño.
+- Respeta reglas y umbrales personalizados si existe `.ux-audit/components.json` (o `ux-audit.components.json`).
+- Revisa si el proyecto cuenta con componentes reutilizables y genera un archivo dedicado (`component-inventory-report.md`) en formato lista detallando qué patrones UI existen en las vistas sin estar encapsulados como componentes y cómo eso impacta la consistencia entre vistas, entre instancias y en todos sus estados.
+
 ## Entregables generados
 
 - `ux-audit-report.md` — Reporte UX con veredicto `/10`, severidad Nielsen `0–4`, matriz de estados, árbol A11y y diagramas Mermaid.
 - `ux-audit-report.html` — Dashboard visual interactivo con tarjetas `/10`, filtros por severidad/tema, capturas y Mermaid.
+- `component-inventory-report.md` — Inventario de componentes reutilizables encontrados, lista de patrones sin componentizar y observación de consistencia y estados.
 - `ux-audit-data.json` — Datos estructurados validados con Zod.
 - `card-sorting-deck.csv` — Mazo de tarjetas listo para validación con usuarios reales.
 - `ux-fix-plan.json` — Propuestas seguras de código listas para revisar con `/apply` o `ux-audit apply`.

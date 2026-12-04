@@ -88,6 +88,7 @@ ESQUEMA JSON OBLIGATORIO:
       "category": "loading_state | error_state | empty_state | success_feedback | form_validation | taxonomy | navigation | card_sorting | accessibility | heuristics | visual_design | data_visualization | mobile_responsive | semantic_web | ux_writing | strategy_metrics",
       "topicId": "id del tema seleccionado al que pertenece",
       "heuristicId": "N1..N10 opcional",
+      "componentType": "button | menu-navigation | dropdown-select | modal-dialog | tabs | form-input | data-table | tooltip-popover | accordion | toast-alert (opcional)",
       "title": "Título específico del hallazgo UX",
       "description": "Diagnóstico preciso basado en evidencia real",
       "userImpact": "Impacto real en el usuario y en la tasa de éxito de tareas",

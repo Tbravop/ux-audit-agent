@@ -7,6 +7,8 @@ import type {
   TaxonomyLabel,
   UxFinding,
 } from '../../types/audit.js';
+import type { ProjectComponentOverrides } from '../components/componentContracts.js';
+import { analyzeStaticComponents } from '../components/componentStaticAnalyzer.js';
 import { normalizeHrefTarget, type ScannedFile } from './fileScanner.js';
 import { extractSpaRoutesFromContent } from './spaRouteExtractor.js';
 import { analyzeStaticStates } from './stateAnalyzer.js';
@@ -121,7 +123,10 @@ function detectHoverOnlyCssFindings(
   return results;
 }
 
-export function analyzeStaticFile(file: ScannedFile): StaticFileAnalysis {
+export function analyzeStaticFile(
+  file: ScannedFile,
+  overrides?: ProjectComponentOverrides
+): StaticFileAnalysis {
   const { coverage, findings: stateFindings } = analyzeStaticStates(file);
   const findings: UxFinding[] = [...stateFindings];
   const navLinks: NavLinkItem[] = [];
@@ -1058,6 +1063,9 @@ export function analyzeStaticFile(file: ScannedFile): StaticFileAnalysis {
     });
   }
 
+  const componentAnalysis = analyzeStaticComponents($, file, overrides);
+  findings.push(...componentAnalysis.findings);
+
   return {
     filePath: file.filePath,
     relativePath: file.relativePath,
@@ -1072,6 +1080,7 @@ export function analyzeStaticFile(file: ScannedFile): StaticFileAnalysis {
     hasBreadcrumb,
     primaryNavCount,
     stateCoverage: coverage,
+    componentCounts: componentAnalysis.componentCounts,
     findings: findings.map(enrichFindingMetadata),
     snippetPreview: file.content.slice(0, 1500),
   };

@@ -135,6 +135,32 @@ export function renderMarkdownReport(report: UxAuditReport, outputDir: string): 
     lines.push('');
   }
 
+  if (report.projectDesignSystem) {
+    const ds = report.projectDesignSystem;
+    lines.push('### Inventario de Componentes y Design System');
+    lines.push('');
+    lines.push(`> ${ds.consistencyObservation}`);
+    lines.push('');
+    lines.push(
+      `- **Detalle completo (lista de componentes encontrados y patrones sin componentizar):** ver archivo independiente [\`component-inventory-report.md\`](./component-inventory-report.md)`
+    );
+    lines.push('');
+  }
+
+  const activeComponentAudits = (report.componentAudit || []).filter((c) => c.status !== 'na');
+  if (activeComponentAudits.length > 0) {
+    lines.push('### Auditoría por Tipo de Componente (WAI-ARIA APG · WCAG 2.2 · NN/g)');
+    lines.push('');
+    lines.push('| Componente | Instancias | Estado | Hallazgos | Referencia APG / UX | Notas |');
+    lines.push('| :--- | :---: | :---: | :---: | :--- | :--- |');
+    for (const c of activeComponentAudits) {
+      lines.push(
+        `| **${c.displayName}** (\`${c.componentType}\`) | ${c.instancesDetected} | ${CHECK_ICON[c.status]} | ${c.findingsCount} (N4:${c.criticalCount} · N3:${c.highCount}) | ${c.apgReference} | ${c.keyNotes} |`
+      );
+    }
+    lines.push('');
+  }
+
   if (report.heuristicChecklist && report.heuristicChecklist.length > 0) {
     lines.push('### Matriz de Verificación Heurística (PASS / WARN / FAIL · Nielsen 0–4)');
     lines.push('');

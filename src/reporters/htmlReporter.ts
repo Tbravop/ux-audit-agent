@@ -361,6 +361,50 @@ export function renderHtmlReport(report: UxAuditReport, outputDir: string): stri
     }
 
     ${
+      report.projectDesignSystem
+        ? `<section>
+            <h2>Inventario de Componentes y Design System</h2>
+            <div class="summary">
+              <p>${esc(report.projectDesignSystem.consistencyObservation)}</p>
+              <p class="muted">
+                Componentes reutilizables encontrados: <strong>${report.projectDesignSystem.reusableComponentsFound.length}</strong> ·
+                Patrones presentes en vistas sin componentizar: <strong>${report.projectDesignSystem.nonComponentizedPatterns.length}</strong> ·
+                Detalle completo en formato lista: <a href="./component-inventory-report.md" style="color:#a5b4fc;"><code>component-inventory-report.md</code></a>
+              </p>
+            </div>
+          </section>`
+        : ''
+    }
+
+    ${
+      (report.componentAudit || []).some((c) => c.status !== 'na')
+        ? `<section>
+            <h2>Auditoría por Tipo de Componente (WAI-ARIA APG · WCAG 2.2 · NN/g)</h2>
+            <table>
+              <thead>
+                <tr><th>Componente</th><th>Instancias</th><th>Estado</th><th>Hallazgos</th><th>Referencia APG / UX</th><th>Notas</th></tr>
+              </thead>
+              <tbody>
+                ${(report.componentAudit || [])
+                  .filter((c) => c.status !== 'na')
+                  .map(
+                    (c) => `<tr>
+                      <td><strong>${esc(c.displayName)}</strong> <code>${esc(c.componentType)}</code></td>
+                      <td>${c.instancesDetected}</td>
+                      <td>${checkBadge(c.status)}</td>
+                      <td>${c.findingsCount} (N4:${c.criticalCount} · N3:${c.highCount})</td>
+                      <td class="muted">${esc(c.apgReference)}</td>
+                      <td class="muted">${esc(c.keyNotes)}</td>
+                    </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </section>`
+        : ''
+    }
+
+    ${
       checklistHtml
         ? `<section><h2>Matriz Heurística de Auditoría (Nielsen 0–4)</h2>${checklistHtml}</section>`
         : ''
