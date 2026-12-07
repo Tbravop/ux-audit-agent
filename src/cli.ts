@@ -3,6 +3,7 @@ import chalk from 'chalk';
 import { Command } from 'commander';
 import dotenv from 'dotenv';
 import { runInteractiveApply } from './actions/interactiveApply.js';
+import { runDoctorCommand, runSetupCommand } from './actions/setupAndDoctor.js';
 import {
   runCollectCommand,
   runExploreCommand,
@@ -83,6 +84,22 @@ program
   .option('--dry-run', 'Mostrar los diffs sin modificar ningún archivo', false)
   .action(async (opts: { plan: string; dryRun: boolean }) => {
     await runInteractiveApply({ planPath: opts.plan, dryRun: opts.dryRun });
+  });
+
+program
+  .command('setup')
+  .description('Protocolo de instalación en este equipo: sincroniza el Plugin Global de Antigravity y descarga Playwright Chromium')
+  .option('--skip-browser', 'Omitir instalación de Playwright Chromium', false)
+  .option('--skip-plugin', 'Omitir sincronización del Plugin Global de Antigravity', false)
+  .action(async (opts: { skipBrowser?: boolean; skipPlugin?: boolean }) => {
+    await runSetupCommand(opts);
+  });
+
+program
+  .command('doctor')
+  .description('Verifica Node.js >= 20, Plugin Global de Antigravity, Playwright Chromium y GEMINI_API_KEY')
+  .action(async () => {
+    await runDoctorCommand();
   });
 
 program

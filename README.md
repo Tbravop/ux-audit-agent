@@ -4,18 +4,47 @@ Agente **conversacional, modular y 100 % portable** de auditoría UX/UI y Arquit
 
 ---
 
+## Protocolo de Instalación en Otros Equipos (Windows / macOS / Linux)
+
+**Requisito único previo:** Node.js `>= 20.0.0`.
+
+### Instalación Rápida en 2 Pasos (sin clonar el repositorio)
+
+```bash
+# Paso 1: Instalar el CLI global desde GitHub
+npm install -g --allow-scripts=ux-audit-agent github:Tbravop/ux-audit-agent
+
+# Paso 2: Ejecutar el protocolo de configuración (Plugin Global + Playwright Chromium)
+ux-audit setup
+
+# Verificar que el equipo quedó 100 % listo:
+ux-audit doctor
+```
+
+### Alternativa desde Repositorio Clonado
+
+```bash
+git clone https://github.com/Tbravop/ux-audit-agent.git
+cd ux-audit-agent
+npm install
+npm run build
+npm install -g .
+ux-audit setup
+```
+
+### Cómo actualizar un equipo ya instalado
+
+```bash
+npm install -g --allow-scripts=ux-audit-agent github:Tbravop/ux-audit-agent
+ux-audit setup
+```
+
+---
+
 ## Cómo "llamarlo" desde CUALQUIER proyecto (sin copiar la carpeta)
 
 ### Opción 1 — Plugin Global de Antigravity (audita y aplica cambios directo desde el chat)
-Instálalo **una sola vez** en tu máquina:
-
-```bash
-npm install -g github:Tbravop/ux-audit-agent
-# O desde este repositorio clonado:
-npm install && npm run build && npm install -g . && npm run install:plugin
-```
-
-Después abre **cualquier proyecto** en Antigravity (sin copiar `ux-audit-agent` adentro) y escribe en el chat:
+Tras completar los 2 pasos de instalación, abre **cualquier proyecto** en Antigravity (sin copiar `ux-audit-agent` adentro) y escribe en el chat:
 > *"Audita UX de este proyecto en modo panorámico, puntúalo sobre 10 y aplica las mejoras que yo apruebe."*
 
 El agente activará el plugin global `ux-audit-agent`, ejecutará `ux-audit collect --src .` para obtener evidencia técnica real (código + Playwright + Árbol A11y + nota `/10`), te presentará el veredicto priorizado y **editará directamente los archivos de tu proyecto** tras tu aprobación.
