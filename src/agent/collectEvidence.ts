@@ -102,8 +102,8 @@ async function executeEvidencePipeline(
   }
 
   const outDir = path.resolve(opts.out || './ux-report');
-  const maxFiles = Math.max(1, Number(opts.maxFiles) || 100);
-  const maxPages = Math.max(1, Number(opts.maxPages) || 8);
+  const maxFiles = Math.max(1, Number(opts.maxFiles) || 200);
+  const maxPages = Math.max(1, Number(opts.maxPages) || 25);
   const slowMo = opts.slowMo ? Math.max(0, Number(opts.slowMo) || 0) : undefined;
   const componentFilter = parseComponentFilterInput(opts.components);
   const componentOverrides = await loadProjectComponentOverrides(opts.src);
@@ -135,8 +135,19 @@ async function executeEvidencePipeline(
   const manualRoutes = opts.routes
     ? opts.routes.split(',').map((r) => r.trim()).filter(Boolean)
     : [];
+  const staticViewSeedRoutes = staticFiles
+    .filter((sf) => sf.isView !== false && sf.fileType !== 'css')
+    .map((sf) => {
+      if (sf.fileType === 'html') {
+        const rel = sf.relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+        return rel.toLowerCase() === 'index.html' ? '/' : `/${rel}`;
+      }
+      return sf.viewId;
+    })
+    .filter((r) => Boolean(r) && !r.includes(':') && !r.includes('*') && !r.includes('['));
+
   const seedRoutes = Array.from(
-    new Set([...manualRoutes, ...(spaDiscovery?.concreteSeedRoutes || [])])
+    new Set([...manualRoutes, ...(spaDiscovery?.concreteSeedRoutes || []), ...staticViewSeedRoutes])
   );
 
   if (opts.url && opts.live) {
@@ -187,6 +198,7 @@ async function executeEvidencePipeline(
   const decisionRes = evaluateDesignDecisions({
     staticFiles,
     liveCaptures,
+    navigation,
     overrides: componentOverrides,
   });
 
@@ -311,7 +323,7 @@ async function executeEvidencePipeline(
   const report: UxAuditReport = {
     metadata: {
       generatedAt: new Date().toISOString(),
-      toolVersion: '2.3.0',
+      toolVersion: '2.4.0',
       sourceDir: opts.src ? path.resolve(opts.src) : undefined,
       targetUrl: opts.url,
       aiEnabled: aiResult.usedAi,

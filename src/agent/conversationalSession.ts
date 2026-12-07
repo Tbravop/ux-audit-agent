@@ -110,6 +110,9 @@ function emptyTechnicalCache(): TechnicalEvidenceCache {
       maxDepth: 0,
       orphanPages: [],
       deadEndPages: [],
+      cannotReturnToEntry: [],
+      disconnectedViewPairs: [],
+      isFullyConnected: true,
       overloadedMenus: [],
       currentMermaid: 'flowchart TD\n  N_root["Inicio - Nivel 0"]',
     },
@@ -395,8 +398,8 @@ export async function runConversationalSession(
   let srcDir = opts.src;
   let targetUrl = opts.url;
   let outDir = path.resolve(opts.out || './ux-report');
-  const maxFiles = Math.max(1, Number(opts.maxFiles) || 100);
-  const maxPages = Math.max(1, Number(opts.maxPages) || 8);
+  const maxFiles = Math.max(1, Number(opts.maxFiles) || 200);
+  const maxPages = Math.max(1, Number(opts.maxPages) || 25);
   const liveEnabled = opts.live !== false;
   const aiEnabled = opts.ai !== false;
   const model = opts.model;
@@ -597,8 +600,22 @@ export async function runConversationalSession(
       const manualRoutes = opts.routes
         ? opts.routes.split(',').map((r) => r.trim()).filter(Boolean)
         : [];
+      const staticViewSeedRoutes = techCache.staticFiles
+        .filter((sf) => sf.isView !== false && sf.fileType !== 'css')
+        .map((sf) => {
+          if (sf.fileType === 'html') {
+            const rel = sf.relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+            return rel.toLowerCase() === 'index.html' ? '/' : `/${rel}`;
+          }
+          return sf.viewId;
+        })
+        .filter((r) => Boolean(r) && !r.includes(':') && !r.includes('*') && !r.includes('['));
       const seedRoutes = Array.from(
-        new Set([...manualRoutes, ...(techCache.spaDiscovery?.concreteSeedRoutes || [])])
+        new Set([
+          ...manualRoutes,
+          ...(techCache.spaDiscovery?.concreteSeedRoutes || []),
+          ...staticViewSeedRoutes,
+        ])
       );
 
       if (targetUrl && liveEnabled) {
@@ -649,6 +666,7 @@ export async function runConversationalSession(
       const decisionRes = evaluateDesignDecisions({
         staticFiles: techCache.staticFiles,
         liveCaptures: techCache.liveCaptures,
+        navigation,
         overrides: componentOverrides,
       });
       techCache.designDecisions = decisionRes.verdicts;
@@ -786,7 +804,7 @@ export async function runConversationalSession(
       sessionState.report = {
         metadata: {
           generatedAt: new Date().toISOString(),
-          toolVersion: '2.3.0',
+          toolVersion: '2.4.0',
           sourceDir: srcDir ? path.resolve(srcDir) : undefined,
           targetUrl,
           aiEnabled: aiResult.usedAi,

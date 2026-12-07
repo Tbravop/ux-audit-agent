@@ -236,7 +236,7 @@ export function inferFileBasedRoute(relativePath: string): string | null {
  */
 export async function discoverSpaRoutes(
   rootDir: string,
-  maxRouterFiles = 80
+  maxRouterFiles = 150
 ): Promise<SpaDiscoveryResult> {
   const resolvedRoot = path.resolve(rootDir);
   const allRoutes: SpaRouteDefinition[] = [];

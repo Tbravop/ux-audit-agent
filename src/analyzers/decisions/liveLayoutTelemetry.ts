@@ -653,20 +653,24 @@ export async function collectLiveLayoutTelemetry(
         });
       }
 
-      // 6d. Control style geometry samples (for intra-view and cross-view variant consistency)
+      // 6d. Control style geometry samples (for intra-view and cross-view variant identity & family coherence)
       const controlStyleSamples: Array<{
-        role: 'button' | 'input-select' | 'badge';
+        role: 'button' | 'input-select' | 'badge' | 'tab' | 'header';
         normalizedLabel: string;
         selector: string;
         heightPx: number;
         borderRadiusPx: number;
         radiusShape: 'square' | 'rounded' | 'pill';
         fontSizePx: number;
+        fontWeight: string;
         paddingX: number;
+        backgroundColor: string;
+        borderColor: string;
+        textColor: string;
       }> = [];
 
-      const styleTargets: Array<{ el: Element; role: 'button' | 'input-select' | 'badge' }> = [
-        ...Array.from(document.querySelectorAll('button, [role="button"]')).map((el) => ({
+      const styleTargets: Array<{ el: Element; role: 'button' | 'input-select' | 'badge' | 'tab' | 'header' }> = [
+        ...Array.from(document.querySelectorAll('button:not([role="tab"]), [role="button"]:not([role="tab"])')).map((el) => ({
           el,
           role: 'button' as const,
         })),
@@ -678,14 +682,23 @@ export async function collectLiveLayoutTelemetry(
           el,
           role: 'badge' as const,
         })),
+        ...Array.from(document.querySelectorAll('[role="tab"]')).map((el) => ({
+          el,
+          role: 'tab' as const,
+        })),
+        ...Array.from(document.querySelectorAll('header')).slice(0, 1).map((el) => ({
+          el,
+          role: 'header' as const,
+        })),
       ];
 
       for (const item of styleTargets) {
-        if (controlStyleSamples.length >= 40) break;
+        if (controlStyleSamples.length >= 50) break;
         if (!isVisible(item.el)) continue;
         const html = item.el as HTMLElement;
         const rect = html.getBoundingClientRect();
-        if (rect.width < 28 || rect.height < 18 || rect.height > 88) continue;
+        if (item.role !== 'header' && (rect.width < 28 || rect.height < 18 || rect.height > 88)) continue;
+        if (item.role === 'header' && (rect.height < 32 || rect.height > 200)) continue;
 
         const st = window.getComputedStyle(html);
         // Skip transparent unstyled icon-only text links masquerading as buttons unless bordered/filled
@@ -694,11 +707,13 @@ export async function collectLiveLayoutTelemetry(
         if (item.role === 'button' && !hasBg && !hasBorder) continue;
 
         const rawLabel =
-          (html.innerText || html.getAttribute('aria-label') || html.getAttribute('placeholder') || html.getAttribute('name') || '')
-            .replace(/\s+/g, ' ')
-            .trim()
-            .toLowerCase()
-            .slice(0, 32);
+          item.role === 'header'
+            ? 'header'
+            : (html.innerText || html.getAttribute('aria-label') || html.getAttribute('placeholder') || html.getAttribute('name') || '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase()
+                .slice(0, 32);
         if (!rawLabel) continue;
 
         const hPx = Math.round(rect.height);
@@ -724,7 +739,11 @@ export async function collectLiveLayoutTelemetry(
           borderRadiusPx: Math.round(rawRadius),
           radiusShape,
           fontSizePx,
+          fontWeight: String(st.fontWeight || '400'),
           paddingX,
+          backgroundColor: st.backgroundColor || '',
+          borderColor: hasBorder ? st.borderTopColor || '' : 'none',
+          textColor: st.color || '',
         });
       }
 

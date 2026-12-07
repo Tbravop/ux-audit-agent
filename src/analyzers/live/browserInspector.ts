@@ -46,7 +46,7 @@ function slugifyRoute(routePath: string): string {
 export async function inspectLiveSite(
   entryUrl: string,
   outputDir: string,
-  maxPages = 8,
+  maxPages = 25,
   seedRoutes: string[] = [],
   options: LiveInspectionOptions = {}
 ): Promise<LiveInspectionResult> {
@@ -611,7 +611,7 @@ export async function inspectLiveSite(
           // Lightweight SPA route discovery: probe nav/sidebar/tab buttons that change pathname via History API
           try {
             const navBtnLocator = page.locator(
-              'nav button:visible, aside button:visible, header button:visible, [role="tab"]:visible'
+              'nav button:visible, aside button:visible, header button:visible'
             );
             const btnCount = Math.min(await navBtnLocator.count(), 8);
             const DESTRUCTIVE_OR_AUTH_BTN =
@@ -641,6 +641,122 @@ export async function inspectLiveSite(
           } catch {
             // Ignore transient SPA probe errors
           }
+        }
+
+        // Capture client-side view-switching tabs (e.g. "Tablero" <-> "Tickets" on the same URL)
+        const virtualTabCaptures: LiveViewCapture[] = [];
+        try {
+          const tabLocator = page.locator(
+            '[role="tab"]:visible, .nav-tabs button:visible, .tabs button:visible, [class*="tab-bar" i] button:visible'
+          );
+          const tabCount = Math.min(await tabLocator.count(), 6);
+          if (tabCount >= 2) {
+            const baseSignature = await page
+              .evaluate(() => {
+                const m = (document.querySelector('main, [role="main"]') || document.body) as HTMLElement;
+                return (m.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+              })
+              .catch(() => '');
+
+            for (let tIdx = 0; tIdx < tabCount; tIdx++) {
+              const tabEl = tabLocator.nth(tIdx);
+              const isSelected = await tabEl
+                .evaluate((el) => {
+                  return (
+                    el.getAttribute('aria-selected') === 'true' ||
+                    el.getAttribute('aria-current') === 'page' ||
+                    el.classList.contains('active') ||
+                    el.classList.contains('is-active')
+                  );
+                })
+                .catch(() => false);
+              if (isSelected) continue;
+
+              const tabLabel = ((await tabEl.innerText().catch(() => '')) || '')
+                .replace(/\s+/g, ' ')
+                .trim();
+              if (!tabLabel || tabLabel.length > 36) continue;
+
+              const beforePath = normalizePathLike(new URL(page.url()).pathname);
+              await tabEl.click({ timeout: 1500 }).catch(() => {});
+              await page.waitForTimeout(260);
+              const afterUrl = new URL(page.url());
+              const afterPath = normalizePathLike(afterUrl.pathname);
+
+              if (afterUrl.origin === baseUrl.origin && afterPath !== beforePath) {
+                discoveredSpaButtons.push({ label: tabLabel, route: afterPath });
+                if (!visited.has(afterPath) && !queue.includes(afterUrl.toString())) {
+                  queue.push(afterUrl.toString());
+                }
+                await page.goto(currentUrl, { waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => {});
+                await page.waitForTimeout(200);
+                continue;
+              }
+
+              const afterSignature = await page
+                .evaluate(() => {
+                  const m = (document.querySelector('main, [role="main"]') || document.body) as HTMLElement;
+                  return (m.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+                })
+                .catch(() => '');
+
+              if (afterSignature && afterSignature !== baseSignature) {
+                const tabSlug = slugifyRoute(tabLabel.toLowerCase());
+                const virtualRoute = `${routePath}#tab:${tabSlug}`;
+                if (!visited.has(virtualRoute)) {
+                  visited.add(virtualRoute);
+                  emit(`[${routePath}] Inspeccionando sub-vista de pestaña "${tabLabel}" (${virtualRoute})...`);
+                  const tabTelemetry = await collectLiveLayoutTelemetry(page, virtualRoute, currentUrl);
+                  const tabTitle = await page
+                    .evaluate(
+                      () =>
+                        document.querySelector('h1')?.textContent?.trim() ||
+                        document.title ||
+                        ''
+                    )
+                    .catch(() => tabLabel);
+                  const tabShot = path.join(screenshotsDir, `desktop-${slug}-tab-${tabSlug}.png`);
+                  await page.screenshot({ path: tabShot, fullPage: true }).catch(() => {});
+
+                  discoveredSpaButtons.push({ label: tabLabel, route: virtualRoute });
+                  virtualTabCaptures.push({
+                    url: currentUrl,
+                    routePath: virtualRoute,
+                    title: tabTitle || tabLabel,
+                    desktopScreenshot: tabShot,
+                    loadingIndicatorDetectedOnDelay: true,
+                    errorUiDetectedOnHttp500: true,
+                    consoleErrors: [],
+                    contrastWarnings: [],
+                    smallTouchTargets: [],
+                    horizontalOverflowPx: 0,
+                    crowdedTouchTargetsCount: 0,
+                    tinyTextWarnings: [],
+                    missingPointerCursorCount: 0,
+                    hasCurrentNavIndicator: true,
+                    colorOnlyLinksCount: 0,
+                    blockingMobileModalsCount: 0,
+                    designTelemetry: tabTelemetry,
+                    navLinks: [
+                      {
+                        label: domData.title || routePath,
+                        href: routePath,
+                        normalizedTarget: routePath,
+                        context: 'tab',
+                        sourceView: virtualRoute,
+                      },
+                    ],
+                    headings: tabTitle ? [{ level: 1, text: tabTitle }] : [],
+                    hasBreadcrumb: domData.hasBreadcrumb,
+                    hasMainLandmark: domData.hasMainLandmark,
+                    hasNavLandmark: domData.hasNavLandmark,
+                  });
+                }
+              }
+            }
+          }
+        } catch {
+          // Ignore transient tab-switching errors
         }
 
         // Simulate loading & error states if data traffic was observed
@@ -764,6 +880,9 @@ export async function inspectLiveSite(
           hasMainLandmark: domData.hasMainLandmark,
           hasNavLandmark: domData.hasNavLandmark,
         });
+        for (const vt of virtualTabCaptures) {
+          captures.push(vt);
+        }
 
         // Live UX Findings
         if (sim.apiRequestsDetected && !sim.loadingIndicatorDetected) {

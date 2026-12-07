@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { evaluateDesignDecisions } from '../src/analyzers/decisions/designDecisionEngine.js';
 import { inspectLiveSite } from '../src/analyzers/live/browserInspector.js';
 import { analyzeStaticFile } from '../src/analyzers/static/htmlAnalyzer.js';
+import { buildNavigationAnalysis } from '../src/ia/navigationGraph.js';
 import { renderMarkdownReport } from '../src/reporters/markdownReporter.js';
 import type { UxAuditReport } from '../src/types/audit.js';
 
@@ -178,6 +179,44 @@ describe('Design Judgment Engine (6 Deterministic Skills — Static + Playwright
       </body>
       </html>`;
 
+    const tabbedSpaHtml = `<!DOCTYPE html>
+      <html lang="es">
+      <head>
+        <meta charset="UTF-8" />
+        <title>Soporte SPA Tabs</title>
+        <style>
+          body { margin: 0; font-family: sans-serif; padding: 20px; }
+          .btn-rounded { height: 36px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; padding: 0 14px; font-size: 14px; }
+          .btn-pill { height: 48px; border-radius: 9999px; border: 1px solid #cbd5e1; background: #f1f5f9; padding: 0 24px; font-size: 16px; }
+          .hidden { display: none; }
+        </style>
+      </head>
+      <body>
+        <div role="tablist" aria-label="Vistas">
+          <button type="button" role="tab" id="t-tablero" aria-selected="true" onclick="showTab('tablero')">Tablero</button>
+          <button type="button" role="tab" id="t-tickets" aria-selected="false" onclick="showTab('tickets')">Tickets</button>
+        </div>
+        <main>
+          <section id="panel-tablero">
+            <h1>Tablero General</h1>
+            <button type="button" class="btn-rounded">Guardar</button>
+          </section>
+          <section id="panel-tickets" class="hidden">
+            <h1>Listado de Tickets</h1>
+            <button type="button" class="btn-pill">Exportar</button>
+          </section>
+        </main>
+        <script>
+          function showTab(name) {
+            document.getElementById('panel-tablero').classList.toggle('hidden', name !== 'tablero');
+            document.getElementById('panel-tickets').classList.toggle('hidden', name !== 'tickets');
+            document.getElementById('t-tablero').setAttribute('aria-selected', String(name === 'tablero'));
+            document.getElementById('t-tickets').setAttribute('aria-selected', String(name === 'tickets'));
+          }
+        </script>
+      </body>
+      </html>`;
+
     server = http.createServer((req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -187,6 +226,8 @@ describe('Design Judgment Engine (6 Deterministic Skills — Static + Playwright
         res.end(tableroHtml);
       } else if (urlPath === '/tickets') {
         res.end(ticketsHtml);
+      } else if (urlPath === '/app-tabs') {
+        res.end(tabbedSpaHtml);
       } else {
         res.end(dashboardHtml);
       }
@@ -329,6 +370,9 @@ describe('Design Judgment Engine (6 Deterministic Skills — Static + Playwright
         maxDepth: 0,
         orphanPages: [],
         deadEndPages: [],
+        cannotReturnToEntry: [],
+        disconnectedViewPairs: [],
+        isFullyConnected: true,
         overloadedMenus: [],
         currentMermaid: 'flowchart TD',
       },
@@ -403,5 +447,73 @@ describe('Design Judgment Engine (6 Deterministic Skills — Static + Playwright
     expect(verdictIds.some((id) => id.startsWith('DECISION-TRUNCATION-GUARD-tickets'))).toBe(true);
     // 4. Cross-view "Salir" button changing from rounded rect (36px, 8px radius) to pill (50px, 9999px radius)
     expect(verdictIds.includes('DECISION-VARIANT-CONSISTENCY-CROSS-VIEW')).toBe(true);
+  }, 35000);
+
+  it('captures client-side tab views on the same URL, checks cross-tab component family coherence, and verifies bidirectional inter-view connectivity', async () => {
+    // 1. Live client-side tab switching on /app-tabs (Tablero <-> Tickets on same URL)
+    const liveTabs = await inspectLiveSite(`${baseUrl}/app-tabs`, tmpOut, 5, [], {
+      headed: false,
+      exploreFlows: false,
+    });
+    expect(liveTabs.captures.some((c) => c.routePath === '/app-tabs')).toBe(true);
+    expect(liveTabs.captures.some((c) => c.routePath === '/app-tabs#tab:tickets')).toBe(true);
+
+    const tabsEval = evaluateDesignDecisions({
+      staticFiles: [],
+      liveCaptures: liveTabs.captures,
+    });
+    // Button family drift between Tablero ("Guardar" rounded 36px) and Tickets ("Exportar" pill 48px)
+    expect(tabsEval.verdicts.some((v) => v.id === 'DECISION-VARIANT-CONSISTENCY-CROSS-VIEW')).toBe(true);
+
+    // 2. Bidirectional connectivity check: one-way trap (/ -> /a <-> /b with no return to /) + orphan (/reportes)
+    const home = analyzeStaticFile({
+      filePath: '/proj/index.html',
+      relativePath: 'index.html',
+      viewId: '/',
+      isView: true,
+      fileType: 'html',
+      content: '<html><body><nav><a href="/paso-a">Ir a A</a></nav><main><h1>Inicio</h1></main></body></html>',
+    });
+    const pasoA = analyzeStaticFile({
+      filePath: '/proj/paso-a.html',
+      relativePath: 'paso-a.html',
+      viewId: '/paso-a',
+      isView: true,
+      fileType: 'html',
+      content: '<html><body><main><h1>Paso A</h1><a href="/paso-b">Ir a B</a></main></body></html>',
+    });
+    const pasoB = analyzeStaticFile({
+      filePath: '/proj/paso-b.html',
+      relativePath: 'paso-b.html',
+      viewId: '/paso-b',
+      isView: true,
+      fileType: 'html',
+      content: '<html><body><main><h1>Paso B</h1><a href="/paso-a">Volver a A</a></main></body></html>',
+    });
+    const reportes = analyzeStaticFile({
+      filePath: '/proj/reportes.html',
+      relativePath: 'reportes.html',
+      viewId: '/reportes',
+      isView: true,
+      fileType: 'html',
+      content: '<html><body><main><h1>Reportes Aislados</h1></main></body></html>',
+    });
+
+    const { navigation, findings: navFindings } = buildNavigationAnalysis(
+      [home, pasoA, pasoB, reportes],
+      []
+    );
+    expect(navigation.isFullyConnected).toBe(false);
+    expect(navigation.orphanPages).toContain('/reportes');
+    expect(navigation.cannotReturnToEntry).toContain('/paso-a');
+    expect(navigation.cannotReturnToEntry).toContain('/paso-b');
+    expect(navFindings.some((f) => f.id === 'NAV-ONE-WAY-TRAPS')).toBe(true);
+
+    const connEval = evaluateDesignDecisions({
+      staticFiles: [home, pasoA, pasoB, reportes],
+      liveCaptures: [],
+      navigation,
+    });
+    expect(connEval.verdicts.some((v) => v.id === 'DECISION-VIEW-CONNECTIVITY')).toBe(true);
   }, 35000);
 });

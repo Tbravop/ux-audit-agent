@@ -196,6 +196,16 @@ export const NavigationAnalysisSchema = z.object({
   maxDepth: z.number(),
   orphanPages: z.array(z.string()),
   deadEndPages: z.array(z.string()),
+  cannotReturnToEntry: z.array(z.string()).default([]),
+  disconnectedViewPairs: z
+    .array(
+      z.object({
+        from: z.string(),
+        to: z.string(),
+      })
+    )
+    .default([]),
+  isFullyConnected: z.boolean().default(true),
   overloadedMenus: z.array(
     z.object({
       viewId: z.string(),
@@ -393,6 +403,7 @@ export const DesignDecisionSkillIdSchema = z.enum([
   'peer-alignment',
   'truncation-guard',
   'variant-consistency',
+  'view-connectivity',
 ]);
 export type DesignDecisionSkillId = z.infer<typeof DesignDecisionSkillIdSchema>;
 
@@ -497,14 +508,18 @@ export const ViewDesignTelemetrySchema = z.object({
       controlStyleSamples: z
         .array(
           z.object({
-            role: z.enum(['button', 'input-select', 'badge']),
+            role: z.enum(['button', 'input-select', 'badge', 'tab', 'header']),
             normalizedLabel: z.string(),
             selector: z.string(),
             heightPx: z.number(),
             borderRadiusPx: z.number(),
             radiusShape: z.enum(['square', 'rounded', 'pill']),
             fontSizePx: z.number(),
+            fontWeight: z.string().optional(),
             paddingX: z.number(),
+            backgroundColor: z.string().optional(),
+            borderColor: z.string().optional(),
+            textColor: z.string().optional(),
           })
         )
         .default([]),

@@ -205,11 +205,13 @@ export function buildNavigationAnalysis(
 
   // Build adjacency & degrees
   const adj = new Map<string, string[]>();
+  const revAdj = new Map<string, string[]>();
   const inDegree = new Map<string, number>();
   const outDegree = new Map<string, number>();
 
   for (const id of allIds) {
     adj.set(id, []);
+    revAdj.set(id, []);
     inDegree.set(id, 0);
     outDegree.set(id, 0);
   }
@@ -217,8 +219,21 @@ export function buildNavigationAnalysis(
   const edges = Array.from(edgeMap.values());
   for (const edge of edges) {
     adj.get(edge.from)?.push(edge.to);
+    revAdj.get(edge.to)?.push(edge.from);
     outDegree.set(edge.from, (outDegree.get(edge.from) || 0) + 1);
     inDegree.set(edge.to, (inDegree.get(edge.to) || 0) + 1);
+  }
+
+  // Also add virtual shell return edges for SPA routes wrapped in a persistent shell layout
+  const hasPersistentShell = hasSpaRoutes && edgeMap.size >= 2;
+  if (hasPersistentShell) {
+    for (const id of spaShellRoutes) {
+      if (id === entryNode || !adj.has(id)) continue;
+      if (!adj.get(id)!.includes(entryNode)) {
+        adj.get(id)!.push(entryNode);
+        revAdj.get(entryNode)?.push(id);
+      }
+    }
   }
 
   // BFS for depth from entryNode
@@ -233,6 +248,58 @@ export function buildNavigationAnalysis(
         if (!depthMap.has(next)) {
           depthMap.set(next, currDepth + 1);
           queue.push(next);
+        }
+      }
+    }
+  }
+
+  // Reverse BFS from entryNode to check which views have a path back to entryNode
+  const canReachEntry = new Set<string>();
+  if (nodeMap.has(entryNode)) {
+    canReachEntry.add(entryNode);
+    const rQueue: string[] = [entryNode];
+    while (rQueue.length > 0) {
+      const curr = rQueue.shift()!;
+      for (const prev of revAdj.get(curr) || []) {
+        if (!canReachEntry.has(prev)) {
+          canReachEntry.add(prev);
+          rQueue.push(prev);
+        }
+      }
+    }
+  }
+
+  const cannotReturnToEntry: string[] = [];
+  const disconnectedViewPairs: Array<{ from: string; to: string }> = [];
+  if (allIds.length > 1) {
+    for (const id of allIds) {
+      if (id === entryNode) continue;
+      const reachableFromEntry = depthMap.has(id);
+      if (reachableFromEntry && !canReachEntry.has(id)) {
+        cannotReturnToEntry.push(id);
+      }
+    }
+
+    // Check pairwise reachability between non-auth/non-error project views to detect disconnected islands
+    const coreViewIds = allIds.filter((id) => !/^\/(login|signin|logout|404|not-found)$/i.test(id));
+    for (const src of coreViewIds) {
+      if (disconnectedViewPairs.length >= 12) break;
+      const visitedFromSrc = new Set<string>([src]);
+      const q: string[] = [src];
+      while (q.length > 0) {
+        const curr = q.shift()!;
+        for (const nxt of adj.get(curr) || []) {
+          if (!visitedFromSrc.has(nxt)) {
+            visitedFromSrc.add(nxt);
+            q.push(nxt);
+          }
+        }
+      }
+      for (const dst of coreViewIds) {
+        if (src === dst) continue;
+        if (!visitedFromSrc.has(dst)) {
+          disconnectedViewPairs.push({ from: src, to: dst });
+          if (disconnectedViewPairs.length >= 12) break;
         }
       }
     }
@@ -391,6 +458,34 @@ export function buildNavigationAnalysis(
     }
   }
 
+  const oneWayTraps = cannotReturnToEntry.filter((id) => !deadEndPages.includes(id));
+  if (oneWayTraps.length > 0) {
+    findings.push({
+      id: 'NAV-ONE-WAY-TRAPS',
+      severity: 'high',
+      nielsenSeverity: 3,
+      category: 'navigation',
+      topicId: 'arquitectura-de-la-informacion',
+      heuristicId: 'N3',
+      title: `${oneWayTraps.length} vista(s) sin camino de retorno hacia la navegación principal`,
+      description: `Aunque las vistas ${oneWayTraps.join(', ')} tienen algún enlace saliente, forman una trampa unidireccional sin ruta de vuelta hacia ${entryNode} ni al resto del proyecto.`,
+      userImpact:
+        'Impide viajar libremente entre vistas del mismo proyecto, obligando a depender del botón Atrás del navegador o recargar la URL.',
+      frameworkReference: 'Nielsen #3: Control y Libertad / Conectividad Bidireccional de Vistas',
+      source: 'static',
+      location: { file: oneWayTraps[0] },
+      evidence: `Vistas sin retorno a ${entryNode}: ${oneWayTraps.join(', ')}`,
+      recommendation:
+        'Incorporar navegación global persistente (header/sidebar) o breadcrumbs con enlace de retorno en todas las vistas del proyecto.',
+    });
+  }
+
+  const isFullyConnected =
+    orphanPages.length === 0 &&
+    deadEndPages.length === 0 &&
+    cannotReturnToEntry.length === 0 &&
+    disconnectedViewPairs.length === 0;
+
   return {
     navigation: {
       entryNode,
@@ -399,6 +494,9 @@ export function buildNavigationAnalysis(
       maxDepth,
       orphanPages,
       deadEndPages,
+      cannotReturnToEntry,
+      disconnectedViewPairs,
+      isFullyConnected,
       overloadedMenus,
       currentMermaid: mermaidLines.join('\n'),
     },

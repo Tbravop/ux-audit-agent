@@ -130,11 +130,26 @@ Guía de referencia técnica para evaluar **decisiones estructurales de diseño 
 
 ---
 
-## 10. Skill Determinista: Consistencia Geométrica entre Variaciones (`variant-consistency`)
+## 10. Skill Determinista: Consistencia Geométrica e Identidad entre Variaciones (`variant-consistency`)
 
-**Pregunta:** ¿Las instancias de un mismo componente o botón (ej. `"Salir"`, `"Configurar"`, badges o inputs) mantienen la misma familia de `border-radius`, altura y escala tanto dentro de una vista como entre distintas vistas?
+**Pregunta:** ¿Las instancias de un mismo componente (ej. `"Salir"`, `"Configurar"`, `<header>`) son 100 % iguales entre todas las vistas, y los componentes de una misma familia (botones, inputs/selects, badges, tabs) mantienen coherencia visual entre pantallas?
 
 ### Reglas Medibles
-- **Desproporción de forma (`border-radius`):** Mezclar variantes con radio rectangular redondeado (`6–12px`) y variantes tipo píldora (`>= 20px` / `9999px`) para el mismo botón o rol rompe el lenguaje visual del sistema de diseño.
-- **Desproporción de altura o tipografía:** Variaciones `>= 6px` en altura (o ratio `>= 1.22`) o `>= 3px` en `font-size` entre instancias equivalentes (misma vista o entre rutas) delatan estilos ad-hoc sin tokenización.
-- **Decisión:** Unificar tokens (`--radius-control`, `--control-height-md`, `--btn-padding-x`) en un único componente reutilizable para todas las vistas.
+- **Identidad exacta de un mismo componente entre vistas:** Si el mismo botón/control/header aparece en 2+ vistas, debe conservar idéntico `border-radius`, altura (`delta < 5px`), `font-size` (`delta < 2px`), `padding` horizontal (`delta < 12px`) y colores de fondo/borde.
+- **Coherencia de familia entre vistas:** Aunque cambie la etiqueta (`"Guardar"` en una vista vs. `"Exportar"` en otra), los botones, inputs, badges y tabs de un mismo proyecto no deben mezclar forma rectangular redondeada con pill ni presentar alturas desproporcionadas entre vistas.
+- **Decisión:** Unificar tokens (`--radius-control`, `--control-height-md`, `--btn-padding-x`) en componentes reutilizables compartidos para todas las vistas.
+
+---
+
+## 11. Skill Determinista: Conectividad y Viaje Bidireccional entre Vistas (`view-connectivity`)
+
+**Pregunta:** ¿Todas las rutas y vistas pertenecientes a un mismo proyecto son inspeccionadas y ofrecen formas claras de viajar de una a otra (incluyendo retorno al origen)?
+
+### Reglas Medibles
+- **Cobertura exhaustiva:** Sembrar todas las rutas estáticas + SPA descubiertas (hasta 25 vistas por defecto) e inspeccionar también sub-vistas en pestañas cliente (ej. `Tablero` ↔ `Tickets` bajo la misma URL).
+- **Conectividad bidireccional:** Verificar mediante BFS directo e inverso que no existan:
+  1. **Páginas huérfanas** sin enlace entrante desde la navegación.
+  2. **Callejones sin salida (`dead ends`)** sin enlaces de salida.
+  3. **Trampas unidireccionales (`cannotReturnToEntry`)** donde se puede entrar y moverse entre 2 sub-vistas pero nunca regresar al inicio ni al resto del proyecto.
+  4. **Islas desconectadas (`disconnectedViewPairs`)** donde dos vistas del mismo proyecto no tienen camino de navegación para viajar entre sí.
+- **Decisión:** Compartir un shell de navegación global persistente (header/sidebar/tabs) y breadcrumbs con retorno en todas las pantallas del proyecto.

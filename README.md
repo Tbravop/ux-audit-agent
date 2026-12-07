@@ -1,6 +1,6 @@
-# UX Audit Agent (v2.3)
+# UX Audit Agent (v2.4)
 
-Agente **conversacional, modular y 100 % portable** de auditoría UX/UI y Arquitectura de Información. Combina **10 skills UX embebidas**, **10 Skills Deterministas de Juicio de Diseño** (ubicación de filtros arriba/izquierda/drawer, progreso `Paso X de Y` en flujos multi-paso, división paulatina de formularios extensos, Modal vs. Drawer vs. Página, densidad de dashboard/doble sidebar, Top Nav vs. Left Sidebar, proporción de dropdowns, alineación de pares/KPIs, prevención de truncamiento y consistencia geométrica entre variaciones), **Motor de Mejores Prácticas por Componente UI** (WAI-ARIA APG + WCAG 2.2 + NN/g), base de conocimiento local en `docs/ux-knowledge/`, **análisis estático de código**, **exploración en vivo con Playwright** y **razonamiento multimodal con Gemini (`@google/genai`)**.
+Agente **conversacional, modular y 100 % portable** de auditoría UX/UI y Arquitectura de Información. Combina **10 skills UX embebidas**, **11 Skills Deterministas de Juicio de Diseño** (cobertura exhaustiva de rutas y pestañas cliente, conectividad bidireccional entre vistas del proyecto, identidad exacta y coherencia de familia entre componentes de todas las vistas, ubicación de filtros, progreso `Paso X de Y`, división paulatina de formularios, Modal vs. Drawer vs. Página, densidad/doble sidebar, Top Nav vs. Left Sidebar, proporción/espaciado `label + icon`, alineación de controles/KPIs y prevención de truncamiento), **Motor de Mejores Prácticas por Componente UI** (WAI-ARIA APG + WCAG 2.2 + NN/g), base de conocimiento local en `docs/ux-knowledge/`, **análisis estático de código**, **exploración en vivo con Playwright** y **razonamiento multimodal con Gemini (`@google/genai`)**.
 
 ---
 

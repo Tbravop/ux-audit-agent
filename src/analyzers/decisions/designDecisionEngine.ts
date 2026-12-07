@@ -1,6 +1,7 @@
 import type {
   DesignDecisionVerdict,
   LiveViewCapture,
+  NavigationAnalysis,
   StaticFileAnalysis,
   UxFinding,
   ViewDesignTelemetry,
@@ -20,6 +21,7 @@ import {
   evaluateCrossViewVariantConsistency,
   variantConsistencySkill,
 } from './skills/variantConsistencySkill.js';
+import { evaluateProjectViewConnectivity } from './skills/viewConnectivitySkill.js';
 import { wizardProgressSkill } from './skills/wizardProgressSkill.js';
 
 export const DETERMINISTIC_DECISION_SKILLS: DeterministicDecisionSkill[] = [
@@ -49,9 +51,10 @@ function normalizeViewKey(viewId: string): string {
 export function evaluateDesignDecisions(params: {
   staticFiles: StaticFileAnalysis[];
   liveCaptures: LiveViewCapture[];
+  navigation?: NavigationAnalysis;
   overrides?: ProjectComponentOverrides;
 }): DesignDecisionEvaluationResult {
-  const { staticFiles, liveCaptures, overrides } = params;
+  const { staticFiles, liveCaptures, navigation, overrides } = params;
   const decisionOverrides = overrides?.designDecisions || {};
 
   // Index static telemetry by normalized viewId (only real views, not helper components/CSS)
@@ -95,10 +98,24 @@ export function evaluateDesignDecisions(params: {
     }
   }
 
-  // Cross-view consistency evaluation (e.g. same button "Salir" changing radius/height across views)
+  // Cross-view consistency evaluation (exact identity + family coherence across all views/tabs)
   const crossViewRes = evaluateCrossViewVariantConsistency(telemetryByView);
   verdicts.push(...crossViewRes.verdicts);
   for (const f of crossViewRes.findings) {
+    if (!seenFindingIds.has(f.id)) {
+      seenFindingIds.add(f.id);
+      findings.push(f);
+    }
+  }
+
+  // Project-wide bidirectional inter-view connectivity verification
+  const connectivityRes = evaluateProjectViewConnectivity({
+    navigation,
+    staticFiles,
+    liveCaptures,
+  });
+  verdicts.push(...connectivityRes.verdicts);
+  for (const f of connectivityRes.findings) {
     if (!seenFindingIds.has(f.id)) {
       seenFindingIds.add(f.id);
       findings.push(f);
@@ -119,14 +136,15 @@ export function formatDesignDecisionsForPrompt(
   if (telemetryByView.length === 0) return '';
 
   const lines: string[] = [
-    '## Juicio de Diseño y Árboles de Decisión (10 Skills Deterministas)',
-    'Aplica el marco **Arquetipo → Señales medidas → Tradeoff → Decisión recomendada** al razonar sobre layouts, filtros, formularios largos, procedimientos multi-paso y oficio visual (inspeccionando también las capturas):',
+    '## Juicio de Diseño y Árboles de Decisión (11 Skills Deterministas)',
+    'Aplica el marco **Arquetipo → Señales medidas → Tradeoff → Decisión recomendada** al razonar sobre layouts, filtros, formularios largos, procedimientos multi-paso, conectividad entre vistas y oficio visual (inspeccionando también las capturas):',
     '- Filtros: 1–5 filtros compactos en dashboard/tabla ancha -> Barra Superior; >= 6 facetas sin nav lateral -> Left Faceted Sidebar; >= 6 facetas CON nav lateral -> Drawer colapsable ("Filtros (N)").',
     '- Flujos multi-paso / creación: siempre exigir indicador "Paso X de Y" (Stepper), botón "Anterior" sin perder datos y revisión final.',
     '- Formularios: 1–5 campos -> 1 vista/1 columna; 6–10 -> <fieldset> Chunking; 11–17 -> dividir en 3–4 pasos o acordeón; >= 18 -> Wizard obligatorio (3–5 pasos) + borrador. Si propones dividir un formulario largo, sugiere los nombres concretos de los pasos según los campos reales.',
     '- Modal vs. Drawer vs. Página: > 5 campos o scroll interno en modal -> migrar a Side Drawer (6–10 campos) o Página dedicada (>= 11 campos).',
     '- Dashboard: evitar doble sidebar (< 62% ancho útil) y sobrecarga de > 6 KPIs sin jerarquía.',
-    '- Proporción, alineación, truncamiento y variaciones: ajustar dropdowns sobredimensionados al ancho real de sus opciones; alinear controles hermanos del mismo propósito y líneas base de tarjetas KPI; evitar textos truncados con "..." sin tooltip/wrap adecuado; unificar border-radius, altura y escala entre variaciones de un mismo componente dentro y entre vistas.',
+    '- Proporción, espaciado interno, alineación, truncamiento y variaciones: dar respiro simétrico (>= 12px) a íconos/chevrons y gap de 8px entre label+icon; alinear controles hermanos del mismo propósito y KPIs; evitar textos truncados con "..." sin tooltip/wrap adecuado; exigir identidad exacta en componentes repetidos y coherencia de familia entre todas las vistas.',
+    '- Conectividad entre vistas: todas las rutas y vistas del proyecto deben poder viajar entre sí y volver al inicio (sin páginas huérfanas, callejones sin salida ni trampas unidireccionales).',
   ];
 
   if (verdicts.length > 0) {

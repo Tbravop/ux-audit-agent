@@ -24,7 +24,7 @@ program
   .description(
     'Agente CLI conversacional y 100 % portable de auditoría UX/UI con 10 skills embebidas, motor de mejores prácticas por componente, exploración en tiempo real y calificación 0–10'
   )
-  .version('2.3.0');
+  .version('2.4.0');
 
 program
   .command('chat', { isDefault: true })
@@ -33,8 +33,8 @@ program
   .option('-u, --url <url>', 'Preseleccionar URL en vivo para inspección con Playwright')
   .option('-r, --routes <paths>', 'Rutas SPA adicionales separadas por coma (ej. /Dashboard,/Tickets)')
   .option('-o, --out <dir>', 'Directorio de salida para reportes', './ux-report')
-  .option('--max-files <n>', 'Máximo de archivos fuente a analizar', '100')
-  .option('--max-pages <n>', 'Máximo de vistas a rastrear en vivo', '8')
+  .option('--max-files <n>', 'Máximo de archivos fuente a analizar', '200')
+  .option('--max-pages <n>', 'Máximo de vistas a rastrear en vivo', '25')
   .option('--headed', 'Abrir navegador visible en tiempo real durante la inspección', false)
   .option('--slow-mo <ms>', 'Retardo en milisegundos entre acciones en modo visible (ej. 200)')
   .option('--session <file>', 'Archivo de sesión autenticada (storageState.json) creado con ux-audit auth')
@@ -65,8 +65,8 @@ program
   .option('-c, --components <list>', 'Filtrar por tipo de componente (button,menu-navigation,dropdown-select,modal-dialog,tabs,form-input,data-table,tooltip-popover,accordion,toast-alert)')
   .option('-d, --depth <level>', 'Profundidad: overview | deep', 'deep')
   .option('-o, --out <dir>', 'Directorio de salida para los reportes', './ux-report')
-  .option('--max-files <n>', 'Máximo de archivos fuente a analizar', '100')
-  .option('--max-pages <n>', 'Máximo de vistas a explorar en vivo', '8')
+  .option('--max-files <n>', 'Máximo de archivos fuente a analizar', '200')
+  .option('--max-pages <n>', 'Máximo de vistas a explorar en vivo', '25')
   .option('--slow-mo <ms>', 'Retardo en ms entre acciones en modo visible (por defecto 180ms)')
   .option('--session <file>', 'Archivo de sesión autenticada (storageState.json); si se omite, intenta cargar la sesión guardada para ese dominio')
   .option('--headless', 'Ejecutar la exploración interactiva sin abrir ventana visible', false)
@@ -95,8 +95,8 @@ program
   .option('-c, --components <list>', 'Filtrar por tipo de componente (button,menu-navigation,dropdown-select,modal-dialog,tabs,form-input,data-table,tooltip-popover,accordion,toast-alert)')
   .option('-d, --depth <level>', 'Profundidad: overview | deep', 'deep')
   .option('-o, --out <dir>', 'Directorio de salida para los reportes', './ux-report')
-  .option('--max-files <n>', 'Máximo de archivos fuente a analizar', '100')
-  .option('--max-pages <n>', 'Máximo de vistas a rastrear en vivo', '8')
+  .option('--max-files <n>', 'Máximo de archivos fuente a analizar', '200')
+  .option('--max-pages <n>', 'Máximo de vistas a rastrear en vivo', '25')
   .option('--headed', 'Abrir navegador visible en tiempo real durante la recolección', false)
   .option('--slow-mo <ms>', 'Retardo en ms entre acciones en modo visible')
   .option('--session <file>', 'Archivo de sesión autenticada (storageState.json)')
