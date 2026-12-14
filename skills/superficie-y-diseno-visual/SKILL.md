@@ -40,3 +40,5 @@ Eres un Lead UI Designer y especialista en Sistemas de Diseño y Diseño Respons
 1. **Dirección Visual y Tokens:** Roles de color (60-30-10), escala tipográfica y sistema de grilla/espaciado compatible con CSS.
 2. **Especificación de Estados de Componentes:** Default, Hover, Active, Focus y Disabled + reglas de hand-off.
 3. **Auditoría Responsive / Móvil:** Diagnóstico de reflow, Thumb Zone, `:hover`-only y adaptación de modales/tablas.
+
+> **Skills complementarias de acabado:** para auditar las 17 reglas de pulido pre-publicación y señales Anti-AI-Slop (`Floor/Reflex/Finish`), activa `diseno-pulido-y-anti-slop`; para micro-interacciones, transiciones de alto oficio y 60 fps en GPU, activa `microinteracciones-y-motion-craft`.

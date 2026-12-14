@@ -230,7 +230,7 @@ function printChatHelp(): void {
   console.log(`  ${chalk.bold('/profundizar <tema|nº>')}  Pasa un tema a modo Profundo (o agrega un tema nuevo) y recalcula la nota /10`);
   console.log(`  ${chalk.bold('/score')}                  Muestra la tabla de calificaciones 0–10`);
   console.log(`  ${chalk.bold('/hallazgos [tema]')}       Lista los hallazgos (todos o filtrados por tema)`);
-  console.log(`  ${chalk.bold('/skills')}                 Lista las 10 skills UX embebidas`);
+  console.log(`  ${chalk.bold('/skills')}                 Lista las 12 skills UX embebidas`);
   console.log(`  ${chalk.bold('/skill <slug|nº>')}        Activa una skill específica para la conversación`);
   console.log(`  ${chalk.bold('/brief')}                  Ver o completar el Brief UX de la sesión`);
   console.log(`  ${chalk.bold('/apply')}                  Revisar diffs y aplicar parches propuestos con aprobación paso a paso`);

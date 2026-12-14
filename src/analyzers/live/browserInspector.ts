@@ -486,6 +486,12 @@ export async function inspectLiveSite(
         let horizontalOverflowPx = 0;
         let crowdedTouchTargetsCount = 0;
         let blockingMobileModalsCount = 0;
+        let mobileWrappedControlsList: Array<{
+          label: string;
+          selector: string;
+          lines: number;
+          viewport: string;
+        }> = [];
 
         try {
           await mobilePage.goto(currentUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
@@ -555,17 +561,54 @@ export async function inspectLiveSite(
               }
             }
 
+            // Detect wrapped buttons / primary nav links on mobile 390x844 (Video 2 #5 + Hallmark 49a)
+            const mobileWrappedControls: Array<{
+              label: string;
+              selector: string;
+              lines: number;
+              viewport: string;
+            }> = [];
+            const mobWrapNodes = Array.from(
+              document.querySelectorAll('button, [role="button"], nav a, header a')
+            );
+            for (const node of mobWrapNodes) {
+              if (mobileWrappedControls.length >= 6) break;
+              const el = node as HTMLElement;
+              const style = window.getComputedStyle(el);
+              if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
+              const txt = (el.innerText || '').replace(/\s+/g, ' ').trim();
+              if (!txt || txt.length > 60) continue;
+              const rect = el.getBoundingClientRect();
+              if (rect.width < 28 || rect.height < 24 || rect.height > 140) continue;
+              const fs = parseFloat(style.fontSize) || 14;
+              const lh = parseFloat(style.lineHeight) || fs * 1.25;
+              const padV = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+              const borderV = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+              const innerH = Math.max(0, rect.height - padV - borderV);
+              const estLines = Math.round(innerH / Math.max(12, lh));
+              if (estLines >= 2 && innerH >= lh * 1.6) {
+                mobileWrappedControls.push({
+                  label: txt.slice(0, 36),
+                  selector: el.tagName.toLowerCase() + (el.id ? `#${el.id}` : ''),
+                  lines: estLines,
+                  viewport: '390x844',
+                });
+              }
+            }
+
             return {
               overflowPx,
               smallTargets: results,
               crowded,
               blockingModals,
+              mobileWrappedControls,
             };
           });
           horizontalOverflowPx = mobileMetrics.overflowPx;
           smallTouchTargets = mobileMetrics.smallTargets;
           crowdedTouchTargetsCount = mobileMetrics.crowded;
           blockingMobileModalsCount = mobileMetrics.blockingModals;
+          mobileWrappedControlsList = mobileMetrics.mobileWrappedControls;
         } catch {
           // Ignore mobile capture issues
         } finally {
@@ -574,6 +617,18 @@ export async function inspectLiveSite(
 
         // Live geometric layout telemetry (collected before interactive probes mutate DOM)
         const designTelemetry = await collectLiveLayoutTelemetry(page, routePath, currentUrl);
+        if (designTelemetry?.visualCraft?.designPolish && mobileWrappedControlsList.length > 0) {
+          const existingKeys = new Set(
+            designTelemetry.visualCraft.designPolish.wrappedControls.map(
+              (c) => `${c.selector}|${c.label}`
+            )
+          );
+          for (const mc of mobileWrappedControlsList) {
+            if (!existingKeys.has(`${mc.selector}|${mc.label}`)) {
+              designTelemetry.visualCraft.designPolish.wrappedControls.push(mc);
+            }
+          }
+        }
 
         // Component-level WAI-ARIA APG & Visual Hierarchy audit
         const compLiveRes = await auditLiveComponents(page, {

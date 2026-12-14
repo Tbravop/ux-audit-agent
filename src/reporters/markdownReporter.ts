@@ -18,15 +18,16 @@ const SEVERITY_ORDER: Record<Severity, number> = {
 
 function severityBadge(f: UxFinding): string {
   const n = f.nielsenSeverity ?? severityToNielsen(f.severity);
+  const gate = f.gateTier ? ` · ${f.gateTier.toUpperCase()}` : '';
   switch (f.severity) {
     case 'critical':
-      return `🔴 CRÍTICO (N${n})`;
+      return `🔴 CRÍTICO (N${n}${gate})`;
     case 'high':
-      return `🟠 ALTO (N${n})`;
+      return `🟠 ALTO (N${n}${gate})`;
     case 'medium':
-      return `🟡 MEDIO (N${n})`;
+      return `🟡 MEDIO (N${n}${gate})`;
     case 'low':
-      return `🔵 BAJO (N${n})`;
+      return `🔵 BAJO (N${n}${gate})`;
   }
 }
 
@@ -264,11 +265,11 @@ export function renderMarkdownReport(report: UxAuditReport, outputDir: string): 
   if (sortedFindings.length === 0) {
     lines.push('No se detectaron problemas UX en el alcance analizado.');
   } else {
-    for (const f of sortedFindings) {
-      lines.push(`### ${severityBadge(f)} — ${f.title}`);
+    sortedFindings.forEach((f, idx) => {
+      lines.push(`### ${idx + 1}. ${severityBadge(f)} — ${f.title}`);
       lines.push('');
       lines.push(
-        `- **ID:** \`${f.id}\` | **Tema:** \`${f.topicId || 'general'}\` | **Categoría:** \`${f.category}\`${f.heuristicId ? ` | **Heurística:** \`${f.heuristicId}\`` : ''} | **Origen:** \`${f.source}\``
+        `- **ID:** \`${f.id}\` | **Tema:** \`${f.topicId || 'general'}\` | **Categoría:** \`${f.category}\`${f.gateTier ? ` | **Compuerta:** \`${f.gateTier.toUpperCase()}\`` : ''}${f.heuristicId ? ` | **Heurística:** \`${f.heuristicId}\`` : ''} | **Origen:** \`${f.source}\``
       );
       const locParts: string[] = [];
       if (f.location.file) {
@@ -299,7 +300,7 @@ export function renderMarkdownReport(report: UxAuditReport, outputDir: string): 
         lines.push('```');
       }
       lines.push('');
-    }
+    });
   }
 
   // Section 4: Navigation Map
@@ -408,6 +409,35 @@ export function renderMarkdownReport(report: UxAuditReport, outputDir: string): 
     lines.push(`- [ ] ${si}`);
   }
   lines.push('');
+
+  if (report.waivers && report.waivers.length > 0) {
+    const noTriggerCount = report.waivers.filter((w) => w.hasNoTrigger).length;
+    lines.push('## 7. Libro de Excepciones y Deuda UX (`ux-waiver:` / `shortcut:`)');
+    lines.push('');
+    lines.push(
+      `Se registraron **${report.waivers.length}** marcador(es) (${noTriggerCount} sin trigger de revisión). Los waivers aplican únicamente a hallazgos \`Reflex\`/\`Finish\`; los bloqueos \`Floor\` nunca se dispensan.`
+    );
+    lines.push('');
+    for (const w of report.waivers) {
+      const triggerTxt = w.upgradeTrigger
+        ? `revisar cuando: ${w.upgradeTrigger}`
+        : '`sin-trigger` (riesgo de deuda silenciosa)';
+      lines.push(
+        `- \`${w.file}:${w.line}\` [\`${w.marker}\` · \`${w.ruleOrScope}\`]: ${w.reason} — ${triggerTxt}`
+      );
+    }
+    lines.push('');
+  }
+
+  if (report.notChecked && report.notChecked.length > 0) {
+    lines.push('## No verificado en esta corrida');
+    lines.push('');
+    for (const item of report.notChecked) {
+      lines.push(`- ${item}`);
+    }
+    lines.push('');
+  }
+
   lines.push('> Para revisar y aplicar de forma controlada las propuestas sobre el código fuente, usa `/apply` en el chat o ejecuta:');
   lines.push('> ```bash');
   lines.push('> ux-audit apply --plan ./ux-report/ux-fix-plan.json');

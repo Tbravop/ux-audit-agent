@@ -6,6 +6,11 @@ import {
   enrichFindingMetadata,
   scoreToBand,
 } from '../src/agent/scoringEngine.js';
+import {
+  buildAuditorSystemPrompt,
+  buildSkillAssistantSystemPrompt,
+  buildTopicAuditUserPrompt,
+} from '../src/agent/uxPrompts.js';
 import { renderHtmlReport } from '../src/reporters/htmlReporter.js';
 import { renderMarkdownReport } from '../src/reporters/markdownReporter.js';
 import {
@@ -37,9 +42,9 @@ const EMPTY_TAX: TaxonomyAnalysis = {
 };
 
 describe('Embedded UX Skills & 0-10 Scoring Engine', () => {
-  it('loads all 10 portable embedded UX skills with valid metadata', async () => {
+  it('loads all 12 portable embedded UX skills with valid metadata', async () => {
     const skills = await loadAllSkills(true);
-    expect(skills.length).toBe(10);
+    expect(skills.length).toBe(12);
     const ids = skills.map((s) => s.id);
     expect(ids).toContain('estrategia-ux');
     expect(ids).toContain('alcance-y-requerimientos');
@@ -51,6 +56,8 @@ describe('Embedded UX Skills & 0-10 Scoring Engine', () => {
     expect(ids).toContain('ux-writing-y-microcopy');
     expect(ids).toContain('validacion-y-pruebas-de-usabilidad');
     expect(ids).toContain('visualizacion-datos-y-analitica');
+    expect(ids).toContain('diseno-pulido-y-anti-slop');
+    expect(ids).toContain('microinteracciones-y-motion-craft');
 
     for (const s of skills) {
       expect(s.name.length).toBeGreaterThan(3);
@@ -77,7 +84,11 @@ describe('Embedded UX Skills & 0-10 Scoring Engine', () => {
       return out;
     }
 
-    const files = [path.join(root, 'GEMINI.md'), path.join(root, 'README.md')];
+    const files = [
+      path.join(root, 'GEMINI.md'),
+      path.join(root, 'AGENTS.md'),
+      path.join(root, 'README.md'),
+    ];
     for (const f of foldersToScan) {
       files.push(...(await walk(path.join(root, f))));
     }
@@ -106,6 +117,17 @@ describe('Embedded UX Skills & 0-10 Scoring Engine', () => {
 
     const byPreset = resolveTopicSelectionInput('D', skills, []);
     expect(byPreset).toContain('visualizacion-datos-y-analitica');
+
+    const polishPreset = resolveTopicSelectionInput('F', skills, []);
+    expect(polishPreset).toContain('diseno-pulido-y-anti-slop');
+    expect(polishPreset).toContain('microinteracciones-y-motion-craft');
+
+    const craftSuggestion = suggestTopicsFromContext({
+      userGoal: 'Eliminar señales anti-slop y mejorar micro-interacciones y transiciones 60fps',
+      hasCodeOrUrl: true,
+    });
+    expect(craftSuggestion.recommendedIds).toContain('diseno-pulido-y-anti-slop');
+    expect(craftSuggestion.recommendedIds).toContain('microinteracciones-y-motion-craft');
   });
 
   it('computes 0-10 topic scores only for selected topics with Nielsen 4 critical caps and depth tags', async () => {
@@ -235,5 +257,39 @@ describe('Embedded UX Skills & 0-10 Scoring Engine', () => {
     expect(md).toContain('Brief UX de la Sesión');
     expect(html).toContain('/10');
     expect(html).toContain('N4 CRITICAL');
+  });
+
+  it('enforces plain-language conversational delivery in SKILL.md and uxPrompts.ts', async () => {
+    const root = getPackageRoot();
+    const skillMd = await fs.readFile(path.join(root, 'skills', 'ux-audit', 'SKILL.md'), 'utf-8');
+
+    expect(skillMd).toContain('Qué le pasa a alguien que entra hoy a tu app');
+    expect(skillMd).toContain('Lo que ya está bien');
+    expect(skillMd).toContain('Qué arreglar ya');
+    expect(skillMd).toContain('Qué puede esperar');
+    expect(skillMd).toContain('Observaciones técnicas (en simple)');
+    expect(skillMd).toContain('Lo que no pude revisar hoy');
+
+    const skills = await getSkillsByIds(['usabilidad-y-evaluacion-heuristica']);
+    const auditorSys = buildAuditorSystemPrompt(skills, '');
+    expect(auditorSys).toContain('experto por dentro, simple por fuera');
+
+    const topicUser = buildTopicAuditUserPrompt({
+      payloadJson: '{}',
+      selectedSkills: skills,
+      topicDepths: { 'usabilidad-y-evaluacion-heuristica': 'overview' },
+    });
+    expect(topicUser).toContain('Mini historia de usuario');
+
+    const assistantSys = buildSkillAssistantSystemPrompt({
+      allSkills: skills,
+      activeSkills: skills,
+      knowledgeContext: '',
+      auditContextSummary: 'Resumen',
+    });
+    expect(assistantSys).toContain('EXPERTO POR DENTRO, ULTRA-SIMPLE POR FUERA');
+    expect(assistantSys).toContain('Lo que ya está bien');
+    expect(assistantSys).toContain('Qué arreglar ya');
+    expect(assistantSys).toContain('Qué puede esperar');
   });
 });

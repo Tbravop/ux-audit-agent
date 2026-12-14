@@ -15,6 +15,7 @@ import {
   discoverSpaRoutes,
   type SpaDiscoveryResult,
 } from '../analyzers/static/spaRouteExtractor.js';
+import { applyReflexWaivers, scanUxWaivers } from '../analyzers/static/waiverScanner.js';
 import { buildNavigationAnalysis } from '../ia/navigationGraph.js';
 import { analyzeTaxonomyAndCardSorting } from '../ia/taxonomyExtractor.js';
 import { exportAuditArtifacts } from '../reporters/cardSortExporter.js';
@@ -33,6 +34,7 @@ import type {
   TaxonomyLabel,
   UxAuditReport,
   UxFinding,
+  UxWaiverEntry,
 } from '../types/audit.js';
 import { buildFixPlan } from './fixPlanner.js';
 import { enrichFindingMetadata } from './scoringEngine.js';
@@ -115,11 +117,13 @@ async function executeEvidencePipeline(
   const allFindings: UxFinding[] = [];
   const allLabels: TaxonomyLabel[] = [];
   const allCards: CardSortItem[] = [];
+  let uxWaivers: UxWaiverEntry[] = [];
 
   if (opts.src) {
     onProgress?.(`Escaneando código fuente y rutas SPA en ${opts.src}...`);
     spaDiscovery = await discoverSpaRoutes(opts.src);
     const scanned = await scanSourceDirectory(opts.src, maxFiles, spaDiscovery.componentToRoute);
+    uxWaivers = scanUxWaivers(scanned);
     for (const file of scanned) {
       const analysis = analyzeStaticFile(file, componentOverrides);
       staticFiles.push(analysis);
@@ -128,7 +132,7 @@ async function executeEvidencePipeline(
       allCards.push(...analysis.cards);
     }
     onProgress?.(
-      `Código escaneado: ${scanned.length} archivo(s)${spaDiscovery.concreteSeedRoutes.length > 0 ? ` · ${spaDiscovery.concreteSeedRoutes.length} ruta(s) SPA` : ''}.`
+      `Código escaneado: ${scanned.length} archivo(s)${spaDiscovery.concreteSeedRoutes.length > 0 ? ` · ${spaDiscovery.concreteSeedRoutes.length} ruta(s) SPA` : ''}${uxWaivers.length > 0 ? ` · ${uxWaivers.length} waiver(s)/shortcut(s)` : ''}.`
     );
   }
 
@@ -204,7 +208,7 @@ async function executeEvidencePipeline(
 
   const selectedSet = new Set(selectedTopicIds);
   const compFilterSet = componentFilter ? new Set(componentFilter) : null;
-  const scopedDeterministic = [
+  const scopedDeterministicRaw = [
     ...allFindings,
     ...navFindings,
     ...taxFindings,
@@ -228,6 +232,32 @@ async function executeEvidencePipeline(
       }
       return false;
     });
+
+  // Apply documented ux-waiver entries ONLY to non-Floor / non-Critical findings
+  const { activeFindings: scopedDeterministic } = applyReflexWaivers(
+    scopedDeterministicRaw,
+    uxWaivers
+  );
+
+  // Build explicit "Not checked" transparency ledger (Ponytail discipline)
+  const notChecked: string[] = [];
+  if (!opts.src) {
+    notChecked.push('Análisis estático de código fuente y escaneo de waivers (no se proporcionó --src).');
+  }
+  if (!opts.url || !opts.live) {
+    notChecked.push('Inspección en vivo con Playwright (contraste computado real, foco en teclado, simulación Loading/HTTP 500 y geometría móvil 390×844).');
+  } else {
+    if (!sessionUsed) {
+      notChecked.push('Rutas privadas o pantallas detrás de login/2FA (no se proporcionó sesión autenticada con --session).');
+    }
+    notChecked.push('Dispositivos móviles físicos iOS Safari / Android Chrome reales (se emuló Chromium móvil 390×844).');
+  }
+  if (!opts.ai) {
+    notChecked.push('Razonamiento cualitativo multimodal con LLM (--no-ai activo; auditoría 100 % determinista).');
+  }
+  if (opts.src && staticFiles.length >= maxFiles) {
+    notChecked.push(`Archivos adicionales del proyecto por encima del límite --max-files (${maxFiles}).`);
+  }
 
   const stateCoverage = staticFiles
     .filter((sf) => sf.fileType !== 'css' && sf.isView !== false)
@@ -323,7 +353,7 @@ async function executeEvidencePipeline(
   const report: UxAuditReport = {
     metadata: {
       generatedAt: new Date().toISOString(),
-      toolVersion: '2.4.0',
+      toolVersion: '2.5.0',
       sourceDir: opts.src ? path.resolve(opts.src) : undefined,
       targetUrl: opts.url,
       aiEnabled: aiResult.usedAi,
@@ -340,6 +370,8 @@ async function executeEvidencePipeline(
     componentAudit,
     projectDesignSystem,
     designDecisions: decisionRes.verdicts,
+    waivers: uxWaivers,
+    notChecked,
     findings: combinedFindings,
     stateCoverage,
     navigation,
@@ -415,10 +447,12 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
     findingsCount: report.findings.length,
     topFindings: sortFindingsBySeverity(report.findings)
       .slice(0, depth === 'overview' ? 12 : 30)
-      .map((f) => ({
+      .map((f, idx) => ({
+        number: idx + 1,
         id: f.id,
         severity: f.severity,
         nielsenSeverity: f.nielsenSeverity,
+        gateTier: f.gateTier,
         topicId: f.topicId,
         heuristicId: f.heuristicId,
         title: f.title,
@@ -427,6 +461,8 @@ export async function runCollectCommand(opts: CollectOptions): Promise<void> {
         evidence: f.evidence,
         recommendation: f.recommendation,
       })),
+    waivers: report.waivers || [],
+    notChecked: report.notChecked || [],
     quickWins: report.quickWins,
     structuralImprovements: report.structuralImprovements,
     patchesCount,

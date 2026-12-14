@@ -130,7 +130,7 @@ export function renderHtmlReport(report: UxAuditReport, outputDir: string): stri
       : '';
 
   const findingsHtml = findings
-    .map((f) => {
+    .map((f, idx) => {
       const nLevel = f.nielsenSeverity ?? severityToNielsen(f.severity);
       const relShot = f.screenshotPath
         ? path.relative(outputDir, f.screenshotPath).replace(/\\/g, '/')
@@ -146,14 +146,15 @@ export function renderHtmlReport(report: UxAuditReport, outputDir: string): stri
       return `
       <article class="finding-card sev-${f.severity}" data-severity="${f.severity}" data-topic="${esc(f.topicId || f.category)}">
         <div class="finding-header">
-          <span class="sev-pill sev-${f.severity}">N${nLevel} ${f.severity.toUpperCase()}</span>
+          <span class="sev-pill sev-${f.severity}">#${idx + 1} · N${nLevel} ${f.severity.toUpperCase()}</span>
+          ${f.gateTier ? `<span class="src-pill">${esc(f.gateTier.toUpperCase())}</span>` : ''}
           <span class="cat-pill">${esc(f.topicId || f.category)}</span>
           <span class="src-pill">${esc(f.source)}</span>
           ${f.heuristicId ? `<span class="ref-pill">${esc(f.heuristicId)}</span>` : ''}
           ${f.frameworkReference ? `<span class="ref-pill">${esc(f.frameworkReference)}</span>` : ''}
           <span class="finding-id">${esc(f.id)}</span>
         </div>
-        <h3>${esc(f.title)}</h3>
+        <h3>${idx + 1}. ${esc(f.title)}</h3>
         ${loc ? `<p class="meta-line"><strong>Ubicación:</strong> <code>${esc(loc)}</code></p>` : ''}
         <p>${esc(f.description)}</p>
         <p class="impact"><strong>Impacto en el usuario:</strong> ${esc(f.userImpact)}</p>
@@ -487,6 +488,31 @@ export function renderHtmlReport(report: UxAuditReport, outputDir: string): stri
         </div>
       </div>
     </section>
+
+    ${
+      report.waivers && report.waivers.length > 0
+        ? `<section>
+            <h2>Libro de Excepciones y Deuda UX (ux-waiver / shortcut)</h2>
+            <ul>
+              ${report.waivers
+                .map(
+                  (w) =>
+                    `<li><code>${esc(w.file)}:${w.line}</code> [<strong>${esc(w.marker)}</strong> · <code>${esc(w.ruleOrScope)}</code>]: ${esc(w.reason)} — ${w.upgradeTrigger ? esc(w.upgradeTrigger) : '<span class="badge badge-warn">sin-trigger</span>'}</li>`
+                )
+                .join('')}
+            </ul>
+          </section>`
+        : ''
+    }
+
+    ${
+      report.notChecked && report.notChecked.length > 0
+        ? `<section>
+            <h2>No verificado en esta corrida</h2>
+            <ul>${report.notChecked.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+          </section>`
+        : ''
+    }
   </div>
 
   <script>

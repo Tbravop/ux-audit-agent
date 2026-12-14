@@ -40,6 +40,8 @@ export const UxCategorySchema = z.enum([
   'accessibility',
   'heuristics',
   'visual_design',
+  'design_polish',
+  'motion_craft',
   'data_visualization',
   'mobile_responsive',
   'semantic_web',
@@ -47,6 +49,9 @@ export const UxCategorySchema = z.enum([
   'strategy_metrics',
 ]);
 export type UxCategory = z.infer<typeof UxCategorySchema>;
+
+export const GateTierSchema = z.enum(['floor', 'reflex', 'finish']);
+export type GateTier = z.infer<typeof GateTierSchema>;
 
 export const ComponentTypeIdSchema = z.enum([
   'button',
@@ -66,6 +71,7 @@ export const UxFindingSchema = z.object({
   id: z.string(),
   severity: SeveritySchema,
   nielsenSeverity: NielsenSeveritySchema.optional(),
+  gateTier: GateTierSchema.optional(),
   category: UxCategorySchema,
   topicId: z.string().optional(),
   heuristicId: z.string().optional(),
@@ -404,6 +410,8 @@ export const DesignDecisionSkillIdSchema = z.enum([
   'truncation-guard',
   'variant-consistency',
   'view-connectivity',
+  'design-polish',
+  'motion-craft',
 ]);
 export type DesignDecisionSkillId = z.infer<typeof DesignDecisionSkillIdSchema>;
 
@@ -523,6 +531,86 @@ export const ViewDesignTelemetrySchema = z.object({
           })
         )
         .default([]),
+      designPolish: z
+        .object({
+          wrappedControls: z
+            .array(
+              z.object({
+                label: z.string(),
+                selector: z.string(),
+                lines: z.number(),
+                viewport: z.string(),
+              })
+            )
+            .default([]),
+          thinSmallTexts: z
+            .array(
+              z.object({
+                text: z.string(),
+                selector: z.string(),
+                fontSizePx: z.number(),
+                fontWeight: z.number(),
+              })
+            )
+            .default([]),
+          shiftedActiveNavItems: z
+            .array(
+              z.object({
+                label: z.string(),
+                selector: z.string(),
+                shiftPx: z.number(),
+              })
+            )
+            .default([]),
+          excessAlignmentAxes: z
+            .array(
+              z.object({
+                container: z.string(),
+                axesCount: z.number(),
+                detail: z.string(),
+              })
+            )
+            .default([]),
+          muddyColoredShadows: z
+            .array(
+              z.object({
+                selector: z.string(),
+                backgroundColor: z.string(),
+                boxShadow: z.string(),
+              })
+            )
+            .default([]),
+          fadedOverlapGroups: z
+            .array(
+              z.object({
+                selector: z.string(),
+                childCount: z.number(),
+              })
+            )
+            .default([]),
+          unhungQuotes: z
+            .array(
+              z.object({
+                selector: z.string(),
+                text: z.string(),
+              })
+            )
+            .default([]),
+          brokenImagesCount: z.number().default(0),
+          lazyLcpImagesCount: z.number().default(0),
+        })
+        .optional(),
+      motionCraft: z
+        .object({
+          transitionAllCount: z.number().default(0),
+          layoutAnimatingCount: z.number().default(0),
+          animatedFocusRingCount: z.number().default(0),
+          hasReducedMotionMedia: z.boolean().default(false),
+          hasMotionRules: z.boolean().default(false),
+          unmutedAutoplayVideosCount: z.number().default(0),
+          samples: z.array(z.string()).default([]),
+        })
+        .optional(),
     })
     .optional(),
 });
@@ -659,6 +747,17 @@ export const UxScoresSchema = z.object({
 });
 export type UxScores = z.infer<typeof UxScoresSchema>;
 
+export const UxWaiverEntrySchema = z.object({
+  file: z.string(),
+  line: z.number(),
+  marker: z.enum(['ux-waiver', 'shortcut']),
+  ruleOrScope: z.string(),
+  reason: z.string(),
+  upgradeTrigger: z.string().optional(),
+  hasNoTrigger: z.boolean(),
+});
+export type UxWaiverEntry = z.infer<typeof UxWaiverEntrySchema>;
+
 export const UxAuditReportSchema = z.object({
   metadata: z.object({
     generatedAt: z.string(),
@@ -680,6 +779,8 @@ export const UxAuditReportSchema = z.object({
   componentAudit: z.array(ComponentAuditSummarySchema).default([]),
   projectDesignSystem: ProjectDesignSystemInventorySchema.optional(),
   designDecisions: z.array(DesignDecisionVerdictSchema).default([]),
+  waivers: z.array(UxWaiverEntrySchema).optional(),
+  notChecked: z.array(z.string()).optional(),
   findings: z.array(UxFindingSchema),
   stateCoverage: z.array(ViewStateCoverageSchema),
   navigation: NavigationAnalysisSchema,

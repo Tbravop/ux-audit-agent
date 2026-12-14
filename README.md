@@ -1,6 +1,6 @@
-# UX Audit Agent (v2.4)
+# UX Audit Agent (v2.5)
 
-Agente **conversacional, modular y 100 % portable** de auditoría UX/UI y Arquitectura de Información. Combina **10 skills UX embebidas**, **11 Skills Deterministas de Juicio de Diseño** (cobertura exhaustiva de rutas y pestañas cliente, conectividad bidireccional entre vistas del proyecto, identidad exacta y coherencia de familia entre componentes de todas las vistas, ubicación de filtros, progreso `Paso X de Y`, división paulatina de formularios, Modal vs. Drawer vs. Página, densidad/doble sidebar, Top Nav vs. Left Sidebar, proporción/espaciado `label + icon`, alineación de controles/KPIs y prevención de truncamiento), **Motor de Mejores Prácticas por Componente UI** (WAI-ARIA APG + WCAG 2.2 + NN/g), base de conocimiento local en `docs/ux-knowledge/`, **análisis estático de código**, **exploración en vivo con Playwright** y **razonamiento multimodal con Gemini (`@google/genai`)**.
+Agente **conversacional, modular y 100 % portable** de auditoría UX/UI y Arquitectura de Información. Combina **12 skills UX embebidas** (incluyendo **Pulido Visual / Anti-AI-Slop** y **Micro-interacciones / Motion Craft**), **13 Skills Deterministas de Juicio de Diseño** (cobertura exhaustiva de rutas y pestañas cliente, conectividad bidireccional entre vistas del proyecto, identidad exacta y coherencia de familia entre componentes de todas las vistas, ubicación de filtros, progreso `Paso X de Y`, división paulatina de formularios, Modal vs. Drawer vs. Página, densidad/doble sidebar, Top Nav vs. Left Sidebar, proporción/espaciado `label + icon`, alineación de controles/KPIs, prevención de truncamiento, pulido visual anti-slop e higiene motion 60 fps), **Motor de Mejores Prácticas por Componente UI** (WAI-ARIA APG + WCAG 2.2 + NN/g), compuertas **Floor / Reflex / Finish**, libro de deuda/excepciones (`ux-waiver:` / `shortcut:`), base de conocimiento local en `docs/ux-knowledge/`, **análisis estático de código**, **exploración en vivo con Playwright** y **razonamiento multimodal con Gemini (`@google/genai`)**.
 
 ---
 
@@ -64,11 +64,11 @@ El agente detectará automáticamente el proyecto en la carpeta actual (`.`), in
 
 1. **Contexto y artefacto:** auto-detecta el proyecto actual (`.`) o permite indicar ruta, URL en vivo o una idea/flujo sin código.
 2. **Brief UX adaptativo:** *Brief Express* (3 preguntas rápidas), *Brief Completo* (Proyecto, Público Objetivo y Contenidos/Estilo) o saltar directo a temas.
-3. **Selección de temas y profundidad:** sugiere los temas más pertinentes entre las **10 disciplinas UX** (o presets `A`–`E`) y permite elegir **Panorámico** (resumen ejecutivo + nota `/10` + top 3 riesgos) o **Profundo** (análisis exhaustivo + checklist + parches).
-4. **Calificación calibrada `0.0 – 10.0`:** cada tema seleccionado recibe su nota `/10` calibrada con severidad **Nielsen `0–4`** más una **Nota Global `/10`** ponderada únicamente sobre los temas elegidos.
-5. **Asistencia continua y aplicación segura:** profundiza en cualquier tema con `/profundizar <tema>`, consulta las 10 skills en cualquier momento o aplica parches diff por diff con `/apply` (o directo desde el chat de Antigravity).
+3. **Selección de temas y profundidad:** sugiere los temas más pertinentes entre las **12 disciplinas UX** (o presets `A`–`F`, incluyendo el preset `F: Pulido Visual, Anti-AI-Slop y Micro-interacciones`) y permite elegir **Panorámico** (resumen ejecutivo + nota `/10` + top riesgos) o **Profundo** (análisis exhaustivo + checklist + parches).
+4. **Calificación calibrada `0.0 – 10.0`:** cada tema seleccionado recibe su nota `/10` calibrada con severidad **Nielsen `0–4`** y compuerta **`Floor / Reflex / Finish`**, hallazgos numerados `1..N` con evidencia concreta, cierre `No verificado:` y **Nota Global `/10`**.
+5. **Asistencia continua y remediación lean:** profundiza en cualquier tema con `/profundizar <tema>`, consulta las 12 skills en cualquier momento o aplica parches mínimos preservando el wiring con `/apply` (o directo desde el chat en modo `polish`, `restyle` o `full`).
 
-## Las 10 Skills UX Embebidas (`skills/`)
+## Las 12 Skills UX Embebidas (`skills/`)
 
 1. `estrategia-ux` — Estrategia UX, Negocio, FOP, CJM, Service Blueprint y Madurez Proactiva/DesignOps
 2. `alcance-y-requerimientos` — Alcance, MVP, MoSCoW, User Stories e Impacto vs. Esfuerzo
@@ -80,12 +80,14 @@ El agente detectará automáticamente el proyecto en la carpeta actual (`.`), in
 8. `ux-writing-y-microcopy` — Microcopy orientado a la acción, errores humanos sin códigos técnicos, 404 con retorno y Empty States
 9. `validacion-y-pruebas-de-usabilidad` — Regla 5–10 usuarios, modalidades, proporción 1 tarea / 1.75 preguntas, escenarios y reporte en 7 secciones
 10. `visualizacion-datos-y-analitica` — Selección de gráficos por tipo de dato, validación estadística/WCAG, HEART, NPS/CSAT/CES/KPIs y FOP
+11. `diseno-pulido-y-anti-slop` — Las 17 Reglas de Pulido Pre-Publicación, catálogo Anti-AI-Slop (`Floor/Reflex/Finish`), alineación, neutros de un solo matiz, `100svh`, sombras tintadas y *Swap Test*
+12. `microinteracciones-y-motion-craft` — Las 20 Transiciones de Alto Oficio, contrato de 8 estados interactivos, 60 fps en GPU, salidas asimétricas, *Silent Success* y `prefers-reduced-motion`
 
-*(Incluye además la skill orquestadora `skills/ux-audit/SKILL.md` para el Plugin Global de Antigravity.)*
+*(Incluye además la skill orquestadora `skills/ux-audit/SKILL.md` para el Plugin Global de Antigravity y el adaptador portable `AGENTS.md` en raíz.)*
 
 ## Configuración Opcional de Gemini
 
-Para habilitar el diálogo libre y el razonamiento multimodal en el CLI independiente, crea un archivo `.env` basado en `.env.example` (sin `GEMINI_API_KEY` funciona igualmente en modo determinista con reglas, Playwright y las 10 skills locales):
+Para habilitar el diálogo libre y el razonamiento multimodal en el CLI independiente, crea un archivo `.env` basado en `.env.example` (sin `GEMINI_API_KEY` funciona igualmente en modo determinista con reglas, Playwright y las 12 skills locales):
 
 ```env
 GEMINI_API_KEY=tu_api_key_de_google_ai_studio

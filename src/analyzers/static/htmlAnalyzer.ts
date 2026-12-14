@@ -10,6 +10,7 @@ import type {
 import type { ProjectComponentOverrides } from '../components/componentContracts.js';
 import { analyzeStaticComponents } from '../components/componentStaticAnalyzer.js';
 import { extractStaticDesignTelemetry } from '../decisions/designTelemetry.js';
+import { analyzeDesignPolishStatic } from './designPolishAnalyzer.js';
 import { normalizeHrefTarget, type ScannedFile } from './fileScanner.js';
 import { extractSpaRoutesFromContent } from './spaRouteExtractor.js';
 import { analyzeStaticStates } from './stateAnalyzer.js';
@@ -137,6 +138,8 @@ export function analyzeStaticFile(
 
   if (file.fileType === 'css') {
     findings.push(...detectHoverOnlyCssFindings(file.content, file));
+    const cssPolish = analyzeDesignPolishStatic(file);
+    findings.push(...cssPolish.findings);
     return {
       filePath: file.filePath,
       relativePath: file.relativePath,
@@ -1066,7 +1069,24 @@ export function analyzeStaticFile(
 
   const componentAnalysis = analyzeStaticComponents($, file, overrides);
   findings.push(...componentAnalysis.findings);
+  const polishAnalysis = analyzeDesignPolishStatic(file, $);
+  findings.push(...polishAnalysis.findings);
+
   const designTelemetry = extractStaticDesignTelemetry($, file, primaryNavCount);
+  if (
+    polishAnalysis.motionTelemetry.hasMotionRules ||
+    polishAnalysis.motionTelemetry.unmutedAutoplayVideosCount > 0
+  ) {
+    designTelemetry.visualCraft = {
+      disproportionateDropdowns: designTelemetry.visualCraft?.disproportionateDropdowns || [],
+      crampedControlSpacing: designTelemetry.visualCraft?.crampedControlSpacing || [],
+      misalignedPeerGroups: designTelemetry.visualCraft?.misalignedPeerGroups || [],
+      truncatedElements: designTelemetry.visualCraft?.truncatedElements || [],
+      controlStyleSamples: designTelemetry.visualCraft?.controlStyleSamples || [],
+      designPolish: designTelemetry.visualCraft?.designPolish,
+      motionCraft: polishAnalysis.motionTelemetry,
+    };
+  }
 
   return {
     filePath: file.filePath,

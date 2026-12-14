@@ -42,3 +42,5 @@ Eres un Diseñador de Interacción (IxD) y especialista en Wireframing y Patrone
 1. **Matriz de Estados:** Diagnóstico y especificación de *Loading*, *Error*, *Empty* y *Success* por vista.
 2. **Jerarquía Funcional (Wireframe ASCII / Estructura):** Distribución de bloques de arriba hacia abajo sin distracciones estéticas.
 3. **Diseño de Interacción y Patrones:** Comportamiento ante clic, foco, envío, validación inline, wizards, *Undo* y prevención de errores.
+
+> **Skill complementaria de transición y tacto:** una vez garantizados los estados estructurales (`Cargando → Error → Vacío → Contenido`), activa `microinteracciones-y-motion-craft` para elevar sus transiciones (skeleton cross-fade, error shake amortiguado, toast asimétrico, dropdown morph y los 8 estados interactivos).

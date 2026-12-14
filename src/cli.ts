@@ -23,9 +23,9 @@ const program = new Command();
 program
   .name('ux-audit')
   .description(
-    'Agente CLI conversacional y 100 % portable de auditoría UX/UI con 10 skills embebidas, motor de mejores prácticas por componente, exploración en tiempo real y calificación 0–10'
+    'Agente CLI conversacional y 100 % portable de auditoría UX/UI con 12 skills embebidas (incl. Pulido Anti-AI-Slop y Motion Craft), 13 skills deterministas, exploración en tiempo real y calificación 0–10'
   )
-  .version('2.4.0');
+  .version('2.5.0');
 
 program
   .command('chat', { isDefault: true })
@@ -62,7 +62,7 @@ program
   .requiredOption('-u, --url <url>', 'URL de la aplicación en vivo a explorar')
   .option('-s, --src <dir>', 'Directorio de código fuente opcional para cruzar rutas SPA y análisis estático')
   .option('-r, --routes <paths>', 'Rutas SPA adicionales separadas por coma (ej. /Dashboard,/Tickets)')
-  .option('-t, --topics <list>', 'Temas/skills separados por coma o preset (A-E)')
+  .option('-t, --topics <list>', 'Temas/skills separados por coma o preset (A-F)')
   .option('-c, --components <list>', 'Filtrar por tipo de componente (button,menu-navigation,dropdown-select,modal-dialog,tabs,form-input,data-table,tooltip-popover,accordion,toast-alert)')
   .option('-d, --depth <level>', 'Profundidad: overview | deep', 'deep')
   .option('-o, --out <dir>', 'Directorio de salida para los reportes', './ux-report')
@@ -108,7 +108,7 @@ program
   .option('-s, --src <dir>', 'Directorio de código fuente a analizar (ej. .)')
   .option('-u, --url <url>', 'URL en vivo para inspección con Playwright')
   .option('-r, --routes <paths>', 'Rutas SPA adicionales separadas por coma')
-  .option('-t, --topics <list>', 'Temas/skills separados por coma o preset (A-E)')
+  .option('-t, --topics <list>', 'Temas/skills separados por coma o preset (A-F)')
   .option('-c, --components <list>', 'Filtrar por tipo de componente (button,menu-navigation,dropdown-select,modal-dialog,tabs,form-input,data-table,tooltip-popover,accordion,toast-alert)')
   .option('-d, --depth <level>', 'Profundidad: overview | deep', 'deep')
   .option('-o, --out <dir>', 'Directorio de salida para los reportes', './ux-report')

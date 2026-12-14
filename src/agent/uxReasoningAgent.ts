@@ -16,6 +16,7 @@ import {
   CardSortMovementSchema,
   ComponentTypeIdSchema,
   FileFixPatchSchema,
+  GateTierSchema,
   JtbdItemSchema,
   NielsenSeveritySchema,
   SeveritySchema,
@@ -56,6 +57,7 @@ const AiFindingInputSchema = z.object({
   id: z.string(),
   severity: SeveritySchema,
   nielsenSeverity: NielsenSeveritySchema.optional(),
+  gateTier: GateTierSchema.optional(),
   category: UxCategorySchema,
   topicId: z.string().optional(),
   heuristicId: z.string().optional(),
@@ -416,6 +418,69 @@ export function buildHeuristicChecklist(params: {
           'Los gráficos detectados cumplen accesibilidad y legibilidad base.',
           'Visualización de Datos / WCAG 1.1.1 & 1.4.1',
           !hasAnyChart
+        ),
+      ],
+    },
+    {
+      title: 'Pulido Visual y Anti-AI-Slop (17 Reglas + Floor/Reflex/Finish)',
+      topicId: 'diseno-pulido-y-anti-slop',
+      checks: [
+        checkFromFindings(
+          'Anillo de foco :focus-visible intacto, botones en 1 línea y metas reales (sin boilerplate)',
+          hasFinding(
+            (f) =>
+              f.id.startsWith('POLISH-OUTLINE-NONE') ||
+              f.id.startsWith('POLISH-META-BOILERPLATE') ||
+              f.id.startsWith('DECISION-DESIGN-POLISH-WRAP')
+          ),
+          'Foco visible preservado, controles en una línea y metadatos completos.',
+          'Pulido Visual (Video 2 #2, #5, #11) / Hallmark Floor Gates'
+        ),
+        checkFromFindings(
+          'Cero señales evidentes de AI-slop (gradientes cliché, emojis como íconos, clichés copy, card-en-card)',
+          hasFinding((f) => f.id.startsWith('ANTISLOP-')),
+          'No se detectaron señales automáticas de plantillas o clichés IA.',
+          'Anti-AI-Slop / Hallmark Gates 2a, 4, 19, 30a, 54, 63, 67'
+        ),
+        checkFromFindings(
+          'Acabado tipográfico y de superficie (neutros de un matiz, pesos ≥400, 100svh, sombras tintadas)',
+          hasFinding(
+            (f) =>
+              f.id.startsWith('POLISH-MIXED-GRAY') ||
+              f.id.startsWith('POLISH-THIN-SMALL') ||
+              f.id.startsWith('POLISH-VIEWPORT') ||
+              f.id.startsWith('DECISION-DESIGN-POLISH-')
+          ),
+          'Superficies, pesos tipográficos y alineaciones de pulido consistentes.',
+          'Pulido Visual (Video 2 #1, #4, #8, #9, #13, #15, #16, #17)'
+        ),
+      ],
+    },
+    {
+      title: 'Micro-interacciones y Motion Craft (60 fps y Reduced Motion)',
+      topicId: 'microinteracciones-y-motion-craft',
+      checks: [
+        checkFromFindings(
+          'Animaciones compuestas en GPU (cero transition: all y cero animación de layout)',
+          hasFinding(
+            (f) =>
+              f.id.startsWith('MOTION-TRANSITION-ALL') ||
+              f.id.startsWith('MOTION-LAYOUT-ANIMATION') ||
+              f.id.startsWith('DECISION-MOTION-CRAFT')
+          ),
+          'Sin transiciones de layout ni `transition: all` detectados.',
+          'Motion Craft (Video 2 #3 · 60 fps) / Hallmark Gate 10a'
+        ),
+        checkFromFindings(
+          'Accesibilidad motion (@media prefers-reduced-motion, focus ring instantáneo, autoplay silenciado)',
+          hasFinding(
+            (f) =>
+              f.id.startsWith('MOTION-NO-REDUCED-MOTION') ||
+              f.id.startsWith('MOTION-ANIMATED-FOCUS-RING') ||
+              f.id.startsWith('MOTION-UNMUTED-AUTOPLAY')
+          ),
+          'El movimiento respeta preferencias vestibulares y accesibilidad.',
+          'Motion Craft / WCAG 2.3.3 & 1.4.2 / Hallmark Gates 15, 27, 28a'
         ),
       ],
     },

@@ -30,7 +30,7 @@ async function main() {
   await fs.copyFile(path.join(repoRoot, 'plugin.json'), path.join(pluginTarget, 'plugin.json'));
   await fs.copyFile(path.join(repoRoot, 'README.md'), path.join(pluginTarget, 'README.md'));
 
-  // 2. Copy all skills (orchestrator ux-audit + 10 specialized UX skills)
+  // 2. Copy all skills (orchestrator ux-audit + 12 specialized UX skills)
   await copyDir(path.join(repoRoot, 'skills'), path.join(pluginTarget, 'skills'));
 
   // 3. Bundle docs/ux-knowledge inside the orchestrator skill references/ so the plugin is 100% self-contained
@@ -40,7 +40,7 @@ async function main() {
   );
 
   console.log(`✓ Plugin Global de Antigravity instalado en: ${pluginTarget}`);
-  console.log('  Skills instaladas: ux-audit (orquestador) + 10 skills UX especializadas + referencias docs/ux-knowledge.');
+  console.log('  Skills instaladas: ux-audit (orquestador) + 12 skills UX especializadas + referencias docs/ux-knowledge.');
   console.log('  Ahora puedes abrir cualquier proyecto y pedirle al chat que audite UX y aplique mejoras.');
 }
 

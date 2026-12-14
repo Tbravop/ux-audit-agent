@@ -10,8 +10,10 @@ import type { ProjectComponentOverrides } from '../components/componentContracts
 import { mergeDesignTelemetry } from './designTelemetry.js';
 import { controlProportionSkill } from './skills/controlProportionSkill.js';
 import { dashboardDensitySkill } from './skills/dashboardDensitySkill.js';
+import { designPolishSkill } from './skills/designPolishSkill.js';
 import { filterPlacementSkill } from './skills/filterPlacementSkill.js';
 import { modalVsDrawerSkill } from './skills/modalVsDrawerSkill.js';
+import { motionCraftSkill } from './skills/motionCraftSkill.js';
 import { navigationLayoutSkill } from './skills/navigationLayoutSkill.js';
 import { peerAlignmentSkill } from './skills/peerAlignmentSkill.js';
 import { progressiveFormSkill } from './skills/progressiveFormSkill.js';
@@ -35,6 +37,8 @@ export const DETERMINISTIC_DECISION_SKILLS: DeterministicDecisionSkill[] = [
   peerAlignmentSkill,
   truncationGuardSkill,
   variantConsistencySkill,
+  designPolishSkill,
+  motionCraftSkill,
 ];
 
 export interface DesignDecisionEvaluationResult {
@@ -136,8 +140,8 @@ export function formatDesignDecisionsForPrompt(
   if (telemetryByView.length === 0) return '';
 
   const lines: string[] = [
-    '## Juicio de Diseño y Árboles de Decisión (11 Skills Deterministas)',
-    'Aplica el marco **Arquetipo → Señales medidas → Tradeoff → Decisión recomendada** al razonar sobre layouts, filtros, formularios largos, procedimientos multi-paso, conectividad entre vistas y oficio visual (inspeccionando también las capturas):',
+    '## Juicio de Diseño y Árboles de Decisión (13 Skills Deterministas)',
+    'Aplica el marco **Arquetipo → Señales medidas → Tradeoff → Decisión recomendada** al razonar sobre layouts, filtros, formularios largos, procedimientos multi-paso, conectividad entre vistas, pulido anti-slop y motion craft (inspeccionando también las capturas):',
     '- Filtros: 1–5 filtros compactos en dashboard/tabla ancha -> Barra Superior; >= 6 facetas sin nav lateral -> Left Faceted Sidebar; >= 6 facetas CON nav lateral -> Drawer colapsable ("Filtros (N)").',
     '- Flujos multi-paso / creación: siempre exigir indicador "Paso X de Y" (Stepper), botón "Anterior" sin perder datos y revisión final.',
     '- Formularios: 1–5 campos -> 1 vista/1 columna; 6–10 -> <fieldset> Chunking; 11–17 -> dividir en 3–4 pasos o acordeón; >= 18 -> Wizard obligatorio (3–5 pasos) + borrador. Si propones dividir un formulario largo, sugiere los nombres concretos de los pasos según los campos reales.',
@@ -145,6 +149,8 @@ export function formatDesignDecisionsForPrompt(
     '- Dashboard: evitar doble sidebar (< 62% ancho útil) y sobrecarga de > 6 KPIs sin jerarquía.',
     '- Proporción, espaciado interno, alineación, truncamiento y variaciones: dar respiro simétrico (>= 12px) a íconos/chevrons y gap de 8px entre label+icon; alinear controles hermanos del mismo propósito y KPIs; evitar textos truncados con "..." sin tooltip/wrap adecuado; exigir identidad exacta en componentes repetidos y coherencia de familia entre todas las vistas.',
     '- Conectividad entre vistas: todas las rutas y vistas del proyecto deben poder viajar entre sí y volver al inicio (sin páginas huérfanas, callejones sin salida ni trampas unidireccionales).',
+    '- Pulido Visual y Anti-AI-Slop (17 reglas + Floor/Reflex/Finish): consolidar ejes de alineación, botones en 1 línea, grises del mismo matiz, pesos ≥ 400 en texto < 18px, highlights activos sin desplazamiento lateral, sombras tintadas sobre color, opacidad grupal, `100svh`, comillas colgantes y cero clichés IA.',
+    '- Higiene Motion y Micro-interacciones (20 transiciones + 8 estados): 60 fps solo en `transform`/`opacity` (cero `transition: all`), `@media (prefers-reduced-motion: reduce)`, focus ring instantáneo, salidas 60–75 % más rápidas que entradas y *Silent Success*.',
   ];
 
   if (verdicts.length > 0) {

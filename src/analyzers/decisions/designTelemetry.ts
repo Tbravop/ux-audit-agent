@@ -351,6 +351,45 @@ export function mergeDesignTelemetry(
       chartCount,
       kpiCardCount,
     },
-    visualCraft: liveTel.visualCraft || staticTel.visualCraft,
+    visualCraft:
+      liveTel.visualCraft && staticTel.visualCraft
+        ? {
+            ...liveTel.visualCraft,
+            designPolish: liveTel.visualCraft.designPolish || staticTel.visualCraft.designPolish,
+            motionCraft:
+              liveTel.visualCraft.motionCraft && staticTel.visualCraft.motionCraft
+                ? {
+                    transitionAllCount: Math.max(
+                      liveTel.visualCraft.motionCraft.transitionAllCount,
+                      staticTel.visualCraft.motionCraft.transitionAllCount
+                    ),
+                    layoutAnimatingCount: Math.max(
+                      liveTel.visualCraft.motionCraft.layoutAnimatingCount,
+                      staticTel.visualCraft.motionCraft.layoutAnimatingCount
+                    ),
+                    animatedFocusRingCount: Math.max(
+                      liveTel.visualCraft.motionCraft.animatedFocusRingCount,
+                      staticTel.visualCraft.motionCraft.animatedFocusRingCount
+                    ),
+                    hasReducedMotionMedia:
+                      liveTel.visualCraft.motionCraft.hasReducedMotionMedia ||
+                      staticTel.visualCraft.motionCraft.hasReducedMotionMedia,
+                    hasMotionRules:
+                      liveTel.visualCraft.motionCraft.hasMotionRules ||
+                      staticTel.visualCraft.motionCraft.hasMotionRules,
+                    unmutedAutoplayVideosCount: Math.max(
+                      liveTel.visualCraft.motionCraft.unmutedAutoplayVideosCount,
+                      staticTel.visualCraft.motionCraft.unmutedAutoplayVideosCount
+                    ),
+                    samples: Array.from(
+                      new Set([
+                        ...liveTel.visualCraft.motionCraft.samples,
+                        ...staticTel.visualCraft.motionCraft.samples,
+                      ])
+                    ).slice(0, 6),
+                  }
+                : liveTel.visualCraft.motionCraft || staticTel.visualCraft.motionCraft,
+          }
+        : liveTel.visualCraft || staticTel.visualCraft,
   };
 }

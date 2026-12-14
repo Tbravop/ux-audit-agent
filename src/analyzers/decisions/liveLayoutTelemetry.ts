@@ -747,6 +747,315 @@ export async function collectLiveLayoutTelemetry(
         });
       }
 
+      // 6e. Design Polish & Anti-AI-Slop live geometric telemetry (Video 2 + Hallmark Render Checks)
+      const wrappedControls: Array<{ label: string; selector: string; lines: number; viewport: string }> = [];
+      const wrapCandidates = Array.from(
+        document.querySelectorAll('button, [role="button"], nav a, header a')
+      ).filter(isVisible);
+      for (const node of wrapCandidates) {
+        if (wrappedControls.length >= 6) break;
+        const html = node as HTMLElement;
+        const txt = (html.innerText || '').replace(/\s+/g, ' ').trim();
+        if (!txt || txt.length > 60) continue;
+        const rect = html.getBoundingClientRect();
+        if (rect.width < 28 || rect.height < 24 || rect.height > 140) continue;
+        const st = window.getComputedStyle(html);
+        const fs = parseFloat(st.fontSize) || 14;
+        const lh = parseFloat(st.lineHeight) || fs * 1.25;
+        const padV = (parseFloat(st.paddingTop) || 0) + (parseFloat(st.paddingBottom) || 0);
+        const borderV = (parseFloat(st.borderTopWidth) || 0) + (parseFloat(st.borderBottomWidth) || 0);
+        const innerH = Math.max(0, rect.height - padV - borderV);
+        const estLines = Math.round(innerH / Math.max(12, lh));
+        if (estLines >= 2 && innerH >= lh * 1.6) {
+          wrappedControls.push({
+            label: txt.slice(0, 36),
+            selector: shortSelector(html),
+            lines: estLines,
+            viewport: `${vw}x${vh}`,
+          });
+        }
+      }
+
+      // Thin small text (font-weight < 400 on font-size < 18px)
+      const thinSmallTexts: Array<{ text: string; selector: string; fontSizePx: number; fontWeight: number }> = [];
+      const textScanNodes = Array.from(
+        document.querySelectorAll('p, span, a, li, label, small, td, button')
+      ).slice(0, 90);
+      for (const node of textScanNodes) {
+        if (thinSmallTexts.length >= 6) break;
+        if (!isVisible(node)) continue;
+        const html = node as HTMLElement;
+        if (html.children.length > 0) continue;
+        const txt = (html.innerText || '').replace(/\s+/g, ' ').trim();
+        if (!txt || txt.length < 2) continue;
+        const st = window.getComputedStyle(html);
+        const fs = parseFloat(st.fontSize) || 16;
+        const fw = parseInt(st.fontWeight, 10) || 400;
+        if (fs < 18 && fw > 0 && fw < 400) {
+          thinSmallTexts.push({
+            text: txt.slice(0, 36),
+            selector: shortSelector(html),
+            fontSizePx: Number(fs.toFixed(1)),
+            fontWeight: fw,
+          });
+        }
+      }
+
+      // Active sidebar/nav highlight shifting text/icon sideways (Video 2 #9)
+      const shiftedActiveNavItems: Array<{ label: string; selector: string; shiftPx: number }> = [];
+      const navContainers = Array.from(document.querySelectorAll('nav, aside, [role="navigation"]')).filter(isVisible);
+      for (const nav of navContainers) {
+        if (shiftedActiveNavItems.length >= 4) break;
+        const items = Array.from(nav.querySelectorAll('a, button')).filter(isVisible) as HTMLElement[];
+        if (items.length < 2) continue;
+        // Only check vertically stacked nav items (same approximate width band, different Y)
+        const stacked = items.filter((it, idx) => idx === 0 || Math.abs(it.getBoundingClientRect().top - items[0].getBoundingClientRect().top) >= 18);
+        if (stacked.length < 2) continue;
+
+        const getInnerContentLeft = (el: HTMLElement): number => {
+          const icon = el.querySelector('svg, img, i') as HTMLElement | null;
+          if (icon && isVisible(icon)) return icon.getBoundingClientRect().left;
+          const tr = getTextNodeRect(el);
+          if (tr) return tr.left;
+          const st = window.getComputedStyle(el);
+          return el.getBoundingClientRect().left + (parseFloat(st.paddingLeft) || 0);
+        };
+
+        const activeItems = stacked.filter(
+          (el) =>
+            el.getAttribute('aria-current') === 'page' ||
+            el.getAttribute('aria-current') === 'true' ||
+            /\b(active|is-active|current|selected)\b/i.test(String(el.className || ''))
+        );
+        const inactiveItems = stacked.filter((el) => !activeItems.includes(el));
+        if (activeItems.length === 0 || inactiveItems.length === 0) continue;
+
+        const inactiveLefts = inactiveItems.map(getInnerContentLeft).sort((a, b) => a - b);
+        const medianInactiveLeft = inactiveLefts[Math.floor(inactiveLefts.length / 2)];
+
+        for (const act of activeItems) {
+          const actLeft = getInnerContentLeft(act);
+          const shift = Math.round(actLeft - medianInactiveLeft);
+          if (Math.abs(shift) >= 4) {
+            shiftedActiveNavItems.push({
+              label: (act.innerText || act.getAttribute('aria-label') || 'item').replace(/\s+/g, ' ').trim().slice(0, 30),
+              selector: shortSelector(act),
+              shiftPx: Math.abs(shift),
+            });
+          }
+        }
+      }
+
+      // Excess vertical left alignment axes inside a card/panel (Video 2 #1)
+      const excessAlignmentAxes: Array<{ container: string; axesCount: number; detail: string }> = [];
+      const cardContainers = Array.from(
+        document.querySelectorAll('article, [class*="card" i], [class*="panel" i], section')
+      ).filter(isVisible);
+      for (const box of cardContainers.slice(0, 20)) {
+        if (excessAlignmentAxes.length >= 4) break;
+        const bRect = (box as HTMLElement).getBoundingClientRect();
+        if (bRect.width < 180 || bRect.width > 640 || bRect.height < 100 || bRect.height > 760) continue;
+        const leafBlocks = Array.from(
+          box.querySelectorAll('h1, h2, h3, h4, p, ul, ol, li, button, a, [class*="icon" i]')
+        ).filter((el) => {
+          if (!isVisible(el)) return false;
+          const r = (el as HTMLElement).getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.left >= bRect.left - 2 && r.right <= bRect.right + 2;
+        });
+        if (leafBlocks.length < 4) continue;
+        const axes: number[] = [];
+        for (const child of leafBlocks) {
+          const left = Math.round((child as HTMLElement).getBoundingClientRect().left);
+          if (!axes.some((ax) => Math.abs(ax - left) <= 3)) {
+            axes.push(left);
+          }
+        }
+        if (axes.length >= 4) {
+          excessAlignmentAxes.push({
+            container: shortSelector(box),
+            axesCount: axes.length,
+            detail: `Contenedor ${shortSelector(box)} presenta ${axes.length} ejes izquierdos distintos (${axes.slice(0, 5).join('px, ')}px).`,
+          });
+        }
+      }
+
+      // Muddy gray/black box-shadow on chromatic colored backgrounds (Video 2 #16)
+      const muddyColoredShadows: Array<{ selector: string; backgroundColor: string; boxShadow: string }> = [];
+      function parseRgbQuick(val: string): [number, number, number, number] | null {
+        const m = val.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+        if (!m) return null;
+        return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] !== undefined ? Number(m[4]) : 1];
+      }
+      function rgbSaturation(r: number, g: number, b: number): { sat: number; lum: number } {
+        const rn = r / 255;
+        const gn = g / 255;
+        const bn = b / 255;
+        const max = Math.max(rn, gn, bn);
+        const min = Math.min(rn, gn, bn);
+        const lum = (max + min) / 2;
+        const d = max - min;
+        const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * lum - 1));
+        return { sat, lum };
+      }
+      function effectiveParentBg(el: HTMLElement): [number, number, number] | null {
+        let curr = el.parentElement;
+        while (curr) {
+          const rgb = parseRgbQuick(window.getComputedStyle(curr).backgroundColor);
+          if (rgb && rgb[3] > 0.25) return [rgb[0], rgb[1], rgb[2]];
+          curr = curr.parentElement;
+        }
+        return null;
+      }
+
+      const shadowCandidates = Array.from(document.querySelectorAll('div, article, button, section, aside')).slice(0, 80);
+      for (const node of shadowCandidates) {
+        if (muddyColoredShadows.length >= 4) break;
+        if (!isVisible(node)) continue;
+        const html = node as HTMLElement;
+        const st = window.getComputedStyle(html);
+        if (!st.boxShadow || st.boxShadow === 'none') continue;
+        const shadowRgb = parseRgbQuick(st.boxShadow);
+        if (!shadowRgb || shadowRgb[3] < 0.08) continue;
+        const isNeutralShadow =
+          Math.abs(shadowRgb[0] - shadowRgb[1]) <= 10 &&
+          Math.abs(shadowRgb[1] - shadowRgb[2]) <= 10;
+        if (!isNeutralShadow) continue;
+
+        const parentBg = effectiveParentBg(html);
+        if (!parentBg) continue;
+        const { sat, lum } = rgbSaturation(parentBg[0], parentBg[1], parentBg[2]);
+        if (sat >= 0.35 && lum >= 0.2 && lum <= 0.85) {
+          muddyColoredShadows.push({
+            selector: shortSelector(html),
+            backgroundColor: `rgb(${parentBg[0]}, ${parentBg[1]}, ${parentBg[2]})`,
+            boxShadow: st.boxShadow.slice(0, 80),
+          });
+        }
+      }
+
+      // Overlapping siblings faded individually instead of as a composite group (Video 2 #8)
+      const fadedOverlapGroups: Array<{ selector: string; childCount: number }> = [];
+      const overlapParents = Array.from(document.querySelectorAll('div, ul, span, section')).slice(0, 80);
+      for (const parent of overlapParents) {
+        if (fadedOverlapGroups.length >= 3) break;
+        const children = Array.from(parent.children).filter(isVisible) as HTMLElement[];
+        if (children.length < 2 || children.length > 16) continue;
+        let overlapCount = 0;
+        let individuallyFaded = 0;
+        for (let i = 0; i < children.length; i++) {
+          const op = parseFloat(window.getComputedStyle(children[i]).opacity || '1');
+          if (op > 0 && op < 0.96) individuallyFaded++;
+          if (i > 0) {
+            const prevR = children[i - 1].getBoundingClientRect();
+            const currR = children[i].getBoundingClientRect();
+            const overlapX = Math.min(prevR.right, currR.right) - Math.max(prevR.left, currR.left);
+            const overlapY = Math.min(prevR.bottom, currR.bottom) - Math.max(prevR.top, currR.top);
+            if (overlapX >= 4 && overlapY >= 4) overlapCount++;
+          }
+        }
+        if (overlapCount >= 1 && individuallyFaded >= 2) {
+          fadedOverlapGroups.push({
+            selector: shortSelector(parent),
+            childCount: individuallyFaded,
+          });
+        }
+      }
+
+      // Unhung quote marks (Video 2 #17)
+      const unhungQuotes: Array<{ selector: string; text: string }> = [];
+      const quoteEls = Array.from(document.querySelectorAll('blockquote, [class*="quote" i]')).filter(isVisible);
+      for (const q of quoteEls.slice(0, 6)) {
+        const html = q as HTMLElement;
+        const txt = (html.innerText || '').trim();
+        if (!/^[“"«]/.test(txt)) continue;
+        const st = window.getComputedStyle(html) as CSSStyleDeclaration & { hangingPunctuation?: string };
+        const hasHang =
+          (st.hangingPunctuation && st.hangingPunctuation !== 'none') ||
+          (parseFloat(st.textIndent || '0') || 0) < -2;
+        if (!hasHang) {
+          unhungQuotes.push({ selector: shortSelector(html), text: txt.slice(0, 40) });
+        }
+      }
+
+      // Broken images & lazy-loaded above-the-fold LCP images (Hallmark Gates 76 & 28a)
+      let brokenImagesCount = 0;
+      let lazyLcpImagesCount = 0;
+      const imgs = Array.from(document.querySelectorAll('img'));
+      for (const img of imgs) {
+        const htmlImg = img as HTMLImageElement;
+        if (!isVisible(htmlImg)) continue;
+        if (htmlImg.complete && htmlImg.naturalWidth === 0) {
+          brokenImagesCount++;
+        }
+        const r = htmlImg.getBoundingClientRect();
+        if (
+          htmlImg.getAttribute('loading') === 'lazy' &&
+          r.top < vh * 0.85 &&
+          r.width >= 200 &&
+          r.height >= 140
+        ) {
+          lazyLcpImagesCount++;
+        }
+      }
+
+      // 6f. Motion Craft live stylesheet inspection (Video 1 + Hallmark Motion Gates)
+      let transitionAllCount = 0;
+      let layoutAnimatingCount = 0;
+      let animatedFocusRingCount = 0;
+      let hasReducedMotionMedia = false;
+      let hasMotionRules = false;
+      const motionSamples: string[] = [];
+
+      try {
+        for (const sheet of Array.from(document.styleSheets)) {
+          let rules: CSSRuleList | undefined;
+          try {
+            rules = sheet.cssRules;
+          } catch {
+            continue;
+          }
+          if (!rules) continue;
+          for (const rule of Array.from(rules)) {
+            const txt = rule.cssText || '';
+            if (/prefers-reduced-motion\s*:\s*reduce/i.test(txt)) {
+              hasReducedMotionMedia = true;
+            }
+            if (/^@keyframes\b/i.test(txt)) {
+              hasMotionRules = true;
+              if (/\b(width|height|top|left|margin|padding)\s*:/i.test(txt)) {
+                layoutAnimatingCount++;
+                if (motionSamples.length < 4) motionSamples.push('@keyframes anima propiedad de layout');
+              }
+            }
+            if (/transition(?:-property)?\s*:\s*all\b/i.test(txt)) {
+              hasMotionRules = true;
+              transitionAllCount++;
+              if (motionSamples.length < 4) motionSamples.push('transition: all');
+            }
+            if (/transition(?:-property)?\s*:[^;{}]*\b(width|height|top|left|margin|padding)\b/i.test(txt)) {
+              hasMotionRules = true;
+              layoutAnimatingCount++;
+              if (motionSamples.length < 4) motionSamples.push('transition sobre layout (width/height/top/left)');
+            }
+            if (/transition(?:-property)?\s*:[^;{}]*\boutline\b/i.test(txt)) {
+              hasMotionRules = true;
+              animatedFocusRingCount++;
+              if (motionSamples.length < 4) motionSamples.push('transition sobre outline (focus ring animado)');
+            }
+            if (/transition\s*:\s*[^;{}]*(?:transform|opacity|filter)/i.test(txt)) {
+              hasMotionRules = true;
+            }
+          }
+        }
+      } catch {
+        // Ignore cross-origin stylesheet restrictions
+      }
+
+      const unmutedAutoplayVideosCount = document.querySelectorAll('video[autoplay]:not([muted])').length;
+      if (unmutedAutoplayVideosCount > 0 && motionSamples.length < 4) {
+        motionSamples.push(`${unmutedAutoplayVideosCount} <video autoplay> sin muted`);
+      }
+
       return {
         filterLayout: {
           position: filterPosition,
@@ -792,6 +1101,26 @@ export async function collectLiveLayoutTelemetry(
           misalignedPeerGroups,
           truncatedElements,
           controlStyleSamples,
+          designPolish: {
+            wrappedControls,
+            thinSmallTexts,
+            shiftedActiveNavItems,
+            excessAlignmentAxes,
+            muddyColoredShadows,
+            fadedOverlapGroups,
+            unhungQuotes,
+            brokenImagesCount,
+            lazyLcpImagesCount,
+          },
+          motionCraft: {
+            transitionAllCount,
+            layoutAnimatingCount,
+            animatedFocusRingCount,
+            hasReducedMotionMedia,
+            hasMotionRules,
+            unmutedAutoplayVideosCount,
+            samples: motionSamples,
+          },
         },
       };
     });

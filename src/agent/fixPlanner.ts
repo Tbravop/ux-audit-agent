@@ -53,11 +53,37 @@ export async function buildFixPlan(params: {
   const coveredFiles = new Set(validatedPatches.map((p) => `${p.filePath}|${p.findingId}`));
 
   for (const sf of staticFiles) {
-    if (sf.fileType !== 'html') continue;
+    if (sf.fileType !== 'html' && sf.fileType !== 'css') continue;
     let rawContent: string;
     try {
       rawContent = await fs.readFile(sf.filePath, 'utf-8');
     } catch {
+      continue;
+    }
+
+    // Patch E (CSS): Add prefers-reduced-motion fallback when motion rules exist without it
+    if (sf.fileType === 'css') {
+      const hasMotion =
+        /@keyframes\b/i.test(rawContent) ||
+        /transition\s*:\s*[^;{}]*(?:transform|all|filter)/i.test(rawContent);
+      const hasReduced = /prefers-reduced-motion\s*:\s*reduce/i.test(rawContent);
+      const trimmedEnd = rawContent.trimEnd();
+      if (hasMotion && !hasReduced && trimmedEnd.length > 0) {
+        const tailLines = trimmedEnd.split(/\r?\n/).slice(-3).join('\n');
+        if (tailLines && rawContent.includes(tailLines)) {
+          validatedPatches.push({
+            id: `DET-PATCH-REDUCED-MOTION-${validatedPatches.length + 1}`,
+            findingId: `MOTION-NO-REDUCED-MOTION-${sf.viewId.replace(/[^a-z0-9]/gi, '_') || 'root'}`,
+            severity: 'high',
+            title: `Añadir soporte @media (prefers-reduced-motion: reduce) en ${sf.relativePath}`,
+            rationale:
+              'Protege a usuarios con sensibilidad al movimiento colapsando animaciones espaciales (WCAG 2.3.3 / Hallmark Gate 27).',
+            filePath: sf.relativePath,
+            searchBlock: tailLines,
+            replaceBlock: `${tailLines}\n\n@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after {\n    animation-duration: 0.01ms !important;\n    animation-iteration-count: 1 !important;\n    transition-duration: 0.01ms !important;\n    scroll-behavior: auto !important;\n  }\n}`,
+          });
+        }
+      }
       continue;
     }
 
@@ -175,6 +201,23 @@ export async function buildFixPlan(params: {
         filePath: sf.relativePath,
         searchBlock: originalOpen,
         replaceBlock: updatedOpen,
+      });
+    }
+
+    // Patch F (HTML): Add <meta name="description"> when missing in <head>
+    const headCloseMatch = rawContent.match(/[ \t]*<\/head>/i);
+    if (headCloseMatch && !/<meta[^>]+name=["']description["']/i.test(rawContent)) {
+      const pageTitle = (sf.title || sf.viewId || 'Aplicación').replace(/"/g, '&quot;');
+      validatedPatches.push({
+        id: `DET-PATCH-META-DESC-${validatedPatches.length + 1}`,
+        findingId: `POLISH-META-BOILERPLATE-${sf.viewId.replace(/[^a-z0-9]/gi, '_') || 'root'}`,
+        severity: 'low',
+        title: `Añadir <meta name="description"> en ${sf.relativePath}`,
+        rationale:
+          'Mejora la vista previa en buscadores y enlaces compartidos (Pulido Visual Tip #2 / Hallmark F23).',
+        filePath: sf.relativePath,
+        searchBlock: headCloseMatch[0],
+        replaceBlock: `  <meta name="description" content="${pageTitle} — describe en una oración qué ofrece esta vista." />\n${headCloseMatch[0]}`,
       });
     }
   }

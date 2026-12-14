@@ -35,6 +35,8 @@ const ORDERED_SKILL_IDS = [
   'ux-writing-y-microcopy',
   'validacion-y-pruebas-de-usabilidad',
   'visualizacion-datos-y-analitica',
+  'diseno-pulido-y-anti-slop',
+  'microinteracciones-y-motion-craft',
 ] as const;
 
 export const TOPIC_PRESETS: TopicPreset[] = [
@@ -42,19 +44,21 @@ export const TOPIC_PRESETS: TopicPreset[] = [
     id: 'full',
     key: 'A',
     label: 'Auditoría Integral (todos los temas)',
-    description: 'Evalúa las 10 dimensiones UX/UI desde estrategia hasta datos y accesibilidad.',
+    description: 'Evalúa las 12 dimensiones UX/UI desde estrategia hasta pulido anti-slop, motion y accesibilidad.',
     topicIds: [...ORDERED_SKILL_IDS],
   },
   {
     id: 'ui-a11y-mobile',
     key: 'B',
-    label: 'Interfaz, Estados, Accesibilidad y Móvil',
-    description: 'Foco en código/app en vivo: estados UI, formularios, WCAG AA, web semántica y diseño responsive.',
+    label: 'Interfaz, Estados, Accesibilidad, Pulido y Móvil',
+    description: 'Foco en código/app en vivo: estados UI, formularios, WCAG AA, web semántica, pulido anti-slop, motion y diseño responsive.',
     topicIds: [
       'esqueleto-e-interaccion',
       'superficie-y-diseno-visual',
       'accesibilidad-digital',
       'usabilidad-y-evaluacion-heuristica',
+      'diseno-pulido-y-anti-slop',
+      'microinteracciones-y-motion-craft',
     ],
   },
   {
@@ -91,6 +95,18 @@ export const TOPIC_PRESETS: TopicPreset[] = [
       'alcance-y-requerimientos',
       'arquitectura-de-la-informacion',
       'validacion-y-pruebas-de-usabilidad',
+    ],
+  },
+  {
+    id: 'polish-motion',
+    key: 'F',
+    label: 'Pulido Visual, Anti-AI-Slop y Micro-interacciones',
+    description: 'Foco pre-publicación: las 17 reglas de pulido, catálogo Anti-AI-Slop, 20 transiciones de alto oficio, 60 fps y accesibilidad.',
+    topicIds: [
+      'diseno-pulido-y-anti-slop',
+      'microinteracciones-y-motion-craft',
+      'superficie-y-diseno-visual',
+      'accesibilidad-digital',
     ],
   },
 ];
@@ -269,6 +285,12 @@ export function suggestTopicsFromContext(params: {
   if (/(mvp|alcance|requerimiento|moscow|historia|scope|prioriz)/i.test(text)) {
     selected.add('alcance-y-requerimientos');
   }
+  if (/(polish|pulid[oa]|anti-?slop|slop|vibe-?coded|hallmark|gradiente|svh|sombra|meta tag|og:image|acabado|craft)/i.test(text)) {
+    selected.add('diseno-pulido-y-anti-slop');
+  }
+  if (/(motion|animaci[oó]n|transici[oó]n|micro-?interacci|shimmer|skeleton|confetti|tilt|spring|fps|reduced-motion|toast|hover)/i.test(text)) {
+    selected.add('microinteracciones-y-motion-craft');
+  }
 
   if (selected.size > 0) {
     // Ensure usability heuristics is paired when evaluating live/code UI
@@ -353,6 +375,12 @@ export function resolveTopicSelectionInput(
 
 export function mapFindingToTopicId(category: UxCategory, findingId = ''): string {
   const idUpper = findingId.toUpperCase();
+  if (idUpper.startsWith('POLISH-') || idUpper.startsWith('ANTISLOP-') || idUpper.startsWith('DECISION-DESIGN-POLISH')) {
+    return 'diseno-pulido-y-anti-slop';
+  }
+  if (idUpper.startsWith('MOTION-') || idUpper.startsWith('DECISION-MOTION-CRAFT')) {
+    return 'microinteracciones-y-motion-craft';
+  }
   if (idUpper.startsWith('VIZ-') || idUpper.startsWith('LIVE-CHART')) {
     return 'visualizacion-datos-y-analitica';
   }
@@ -382,6 +410,10 @@ export function mapFindingToTopicId(category: UxCategory, findingId = ''): strin
     case 'visual_design':
     case 'mobile_responsive':
       return 'superficie-y-diseno-visual';
+    case 'design_polish':
+      return 'diseno-pulido-y-anti-slop';
+    case 'motion_craft':
+      return 'microinteracciones-y-motion-craft';
     case 'data_visualization':
       return 'visualizacion-datos-y-analitica';
     case 'strategy_metrics':
